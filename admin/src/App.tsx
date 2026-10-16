@@ -1,25 +1,13 @@
-import { useEffect, useState } from 'react'
+import { Route, Routes } from 'react-router'
 
-const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+import HomePage from './pages/HomePage'
 
-type ApiStatus = 'chargement' | 'ok' | 'injoignable'
-
+// Liste des pages de l'administration : une ligne <Route> par page (fichier dans src/pages/).
 function App() {
-  const [status, setStatus] = useState<ApiStatus>('chargement')
-
-  useEffect(() => {
-    fetch(`${API_URL}/health`)
-      .then((res) => setStatus(res.ok ? 'ok' : 'injoignable'))
-      .catch(() => setStatus('injoignable'))
-  }, [])
-
   return (
-    <main style={{ maxWidth: 640, margin: '4rem auto', padding: '0 1rem' }}>
-      <h1>Fitness — Administration</h1>
-      <p>
-        API ({API_URL}) : <strong>{status}</strong>
-      </p>
-    </main>
+    <Routes>
+      <Route path="/" element={<HomePage />} />
+    </Routes>
   )
 }
 
