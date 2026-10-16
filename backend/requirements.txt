@@ -1,1 +1,7 @@
 fastapi[standard]==0.143.2
+# ODM MongoDB (une classe Python = une collection)
+beanie==2.2.0
+# Lecture des variables d'environnement
+pydantic-settings==2.16.0
+# Empreinte (hash) des mots de passe
+pwdlib[argon2]==0.3.1

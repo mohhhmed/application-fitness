@@ -7,6 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
+    "scheme": "chirontrack",
     "ios": {
       "supportsTablet": true
     },
@@ -23,7 +24,9 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-router",
+      "expo-font"
     ],
     "extra": {
       "eas": {

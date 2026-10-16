@@ -2,6 +2,32 @@
 # Lancement : docker compose up --build  
 
 services:
+  # Base de données. Les données sont gardées dans le volume "mongo-data"
+  # (pour repartir d'une base vide : docker compose down -v)
+  mongo:
+    image: mongo:8
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Interface web pour voir et modifier la base : http://localhost:8082
+  mongo-express:
+    image: mongo-express:1.0.2
+    ports:
+      - "8082:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongo:27017/
+      ME_CONFIG_BASICAUTH: "false"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
   backend:
     build: ./backend
     ports:
@@ -10,7 +36,14 @@ services:
       - ./backend:/app
     environment:
       CORS_ORIGINS: http://localhost:5173,http://localhost:8081
+      MONGODB_URL: mongodb://mongo:27017
+      MONGODB_DB: fitness
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@chirontrack.fr}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
       WATCHFILES_FORCE_POLLING: "true"
+    depends_on:
+      mongo:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 10s
@@ -51,3 +84,6 @@ services:
     stdin_open: true
     depends_on:
       - backend
+
+volumes:
+  mongo-data:

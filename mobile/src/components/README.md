@@ -1,0 +1,3 @@
+# Composants réutilisables (boutons, champs, cartes…)
+
+Un fichier par composant, nommé en PascalCase : `Button.tsx`, `ActivityCard.tsx`…
