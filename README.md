@@ -1,6 +1,6 @@
 # Application Fitness
 
-Monorepo de l'application de suivi sportif : enregistrer ses séances, se fixer des objectifs, suivre sa progression.
+Monorepo de Application Fitness :ChironTack
 
 | Dossier | Rôle | Techno | URL en local |
 |---|---|---|---|
@@ -13,7 +13,7 @@ La base de données (MongoDB) sera ajoutée plus tard.
 
 ---
 
-## 1. À installer (une seule fois)
+## 1. À installer
 
 Sur ton ordinateur :
 
@@ -23,6 +23,13 @@ Sur ton ordinateur :
 Sur ton téléphone (iPhone ou Android) :
 
 3. **Expo Go** — App Store / Google Play
+
+Un **compte Expo** (gratuit) :
+
+4. Crée-le sur https://expo.dev/signup et envoie ton nom d'utilisateur au responsable du projet : il t'invitera dans l'organisation **chirontrackapp** (rôle *Developer*). Accepte l'invitation reçue par e-mail.
+5. **Connecte-toi dans Expo Go** sur ton téléphone avec ce compte.
+
+> Sans ce compte, Expo Go refuse d'ouvrir le projet (« You need to be signed in to Expo Go and Expo CLI »).
 
 C'est tout. Python et Node ne sont **pas** nécessaires.
 
@@ -45,6 +52,13 @@ HOST_IP=192.168.1.24      # ← ton IP à toi
 
 Pour la trouver : Windows `ipconfig` (ligne « Adresse IPv4 » de la carte Wi-Fi), macOS `ipconfig getifaddr en0`, Linux `hostname -I`.
 
+Ajoute aussi ton **jeton Expo** personnel (il permet au conteneur mobile d'agir en ton nom) :
+expo.dev → ton avatar → *Account settings* → *Access tokens* → *Create token*, puis :
+
+```
+EXPO_TOKEN=ton_jeton      # secret : ne le partage jamais, .env n'est pas commité
+```
+
 Démarre Docker Desktop, puis :
 
 ```bash
@@ -60,11 +74,10 @@ Le premier lancement télécharge les images (quelques minutes). Ensuite :
 ## 3. Lancer l'app sur ton téléphone
 
 1. Le téléphone et l'ordinateur doivent être sur le **même Wi-Fi**.
-2. Le QR code s'affiche dans les logs du service mobile :
-   ```bash
-   docker compose logs -f mobile
-   ```
-3. Scanne-le :
+2. Au démarrage, le conteneur mobile génère l'image **`mobile/qr-code.png`** : ouvre-la (dans VS Code ou l'explorateur de fichiers).
+   > Le QR code affiché dans le terminal est souvent **illisible**, surtout dans VS Code (lignes trop espacées) : utilise l'image.
+   > Pour la régénérer (après un changement de `HOST_IP`) : `docker compose exec mobile npm run qr`
+3. Scanne-la :
    - **iPhone** : avec l'appareil photo, puis « Ouvrir dans Expo Go ».
    - **Android** : depuis l'application Expo Go (« Scan QR code »).
 4. L'app doit afficher « API : ok ». Chaque fois que tu enregistres un fichier, elle se recharge toute seule.
@@ -74,16 +87,17 @@ Le premier lancement télécharge les images (quelques minutes). Ensuite :
 ## 4. Commandes utiles
 
 ```bash
-docker compose up --build           # tout lancer (relancer avec --build après un changement de dépendances)
+docker compose up --build           # tout lancer (après un changement de dépendances : --build -V)
 docker compose up -d                # tout lancer en arrière-plan
 docker compose up backend admin     # lancer seulement certains services
-docker compose logs -f mobile       # suivre les logs (et voir le QR code)
+docker compose logs -f mobile       # suivre les logs du mobile
 docker compose down                 # tout arrêter
 
 docker compose exec backend pytest            # tests du backend
 docker compose exec admin npm run lint        # lint de l'admin
 docker compose exec admin npm run build       # vérifier que l'admin compile
 docker compose exec mobile npx tsc --noEmit   # vérifier les types du mobile
+docker compose exec mobile npm run qr         # régénérer mobile/qr-code.png
 ```
 
 ### Ajouter une dépendance
@@ -97,15 +111,17 @@ docker compose exec mobile npx expo install <paquet>   # « expo install » choi
 
 Côté Python : ajouter la ligne dans `backend/requirements.txt` (avec sa version), puis `docker compose up --build backend`.
 
-Après un `git pull` qui modifie des dépendances : `docker compose up --build`.
+Après un `git pull` qui modifie des dépendances (`package.json`, `requirements.txt`) : `docker compose up --build -V`. Le `-V` recrée les `node_modules` des conteneurs ; sans lui, les anciens sont gardés.
 
 ## 5. Problèmes fréquents
 
 | Symptôme | Solution |
 |---|---|
+| Expo Go dit « You need to be signed in to Expo Go and Expo CLI » | Vérifie que tu es connecté dans Expo Go, que `EXPO_TOKEN` est rempli dans `.env`, que tu as accepté l'invitation à l'organisation **chirontrackapp**, puis `docker compose up -d mobile`. `docker compose exec mobile npx expo whoami` doit afficher ton nom d'utilisateur. |
+| Le QR code ne se scanne pas | Utilise l'image `mobile/qr-code.png`, ou tape l'adresse `exp://<HOST_IP>:8081` dans Safari (iPhone) ou dans Expo Go → « Enter URL manually » (Android). |
 | Le téléphone n'arrive pas à se connecter (QR scanné mais chargement infini) | Vérifie `HOST_IP` dans `.env` et le même Wi-Fi. Sous Windows, autorise Docker dans le pare-feu (réseau **privé**). Les Wi-Fi d'école/entreprise bloquent souvent les échanges entre appareils : utilise alors le **partage de connexion** de ton téléphone. |
 | L'app mobile affiche « API : injoignable » | Même cause : `HOST_IP` ou pare-feu (port 8000). |
-| Expo Go dit que le SDK n'est pas compatible | Mets à jour Expo Go depuis le store. |
+| Expo Go dit « Project is incompatible with this version of Expo Go » | Mets à jour Expo Go depuis le store. Le projet est sur le **SDK 57** : ne pas passer à un SDK plus récent tant que l'Expo Go correspondant n'est pas disponible sur l'App Store **et** le Play Store. |
 | L'éditeur (VS Code) souligne les imports en rouge | Normal : les dépendances sont dans les conteneurs. Pour l'autocomplétion, tu peux faire `npm install` dans `admin/` ou `mobile/` en local (nécessite Node 22) — sans incidence sur Docker. |
 | Port déjà utilisé (8000, 5173 ou 8081) | Arrête l'autre programme qui l'utilise, ou `docker compose down` puis relance. |
 

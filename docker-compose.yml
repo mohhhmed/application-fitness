@@ -1,5 +1,5 @@
 # Environnement de développement de l'Application Fitness.
-# Lancement : docker compose up --build   (voir README.md)
+# Lancement : docker compose up --build  
 
 services:
   backend:
@@ -10,7 +10,6 @@ services:
       - ./backend:/app
     environment:
       CORS_ORIGINS: http://localhost:5173,http://localhost:8081
-      # Rechargement à chaud fiable dans Docker sous Windows/macOS
       WATCHFILES_FORCE_POLLING: "true"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
@@ -24,7 +23,6 @@ services:
       - "5173:5173"
     volumes:
       - ./admin:/app
-      # node_modules reste celui du conteneur (Linux), jamais celui de la machine
       - /app/node_modules
     environment:
       VITE_API_URL: http://localhost:8000
@@ -40,9 +38,11 @@ services:
       - ./mobile:/app
       - /app/node_modules
     environment:
-      # Le téléphone doit joindre ta machine via son IP sur le Wi-Fi (voir .env)
+      # L'adresse IP de l'hôte est nécessaire pour que le packager React Native fonctionne correctement dans Docker
       REACT_NATIVE_PACKAGER_HOSTNAME: ${HOST_IP:-127.0.0.1}
       EXPO_PUBLIC_API_URL: http://${HOST_IP:-127.0.0.1}:8000
+      # Connexion à ton compte Expo (obligatoire pour ouvrir le projet dans Expo Go)
+      EXPO_TOKEN: ${EXPO_TOKEN:-}
       # Rechargement à chaud fiable dans Docker sous Windows/macOS
       # (voir mobile/scripts/watch-polling.js)
       EXPO_USE_POLLING: "true"
