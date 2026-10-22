@@ -223,3 +223,57 @@ def test_archive_personal_activity_returns_none_when_not_owned() -> None:
 
     result = asyncio.run(run_test())
     assert result is None
+
+
+
+def test_create_personal_activity_rejects_blank_name() -> None:
+    user_id = PydanticObjectId()
+
+    async def run_test() -> None:
+        with pytest.raises(ValueError, match="obligatoire"):
+            await create_personal_activity("   ", user_id)
+
+    asyncio.run(run_test())
+
+
+def test_update_personal_activity_rejects_duplicate_name() -> None:
+    user_id = PydanticObjectId()
+
+    activity = SportActivity(
+        name="Course",
+        user_id=user_id,
+        is_archived=False,
+    )
+    activity.id = PydanticObjectId()
+
+    duplicate = SportActivity(
+        name="Natation",
+        user_id=user_id,
+        is_archived=False,
+    )
+    duplicate.id = PydanticObjectId()
+
+    async def run_test() -> None:
+        with (
+            patch(
+                "app.crud.sport_activity.SportActivity.find_one",
+                new_callable=AsyncMock,
+                return_value=activity,
+            ),
+            patch(
+                "app.crud.sport_activity.SportActivity.find",
+                return_value=AsyncMock(
+                    to_list=AsyncMock(
+                        return_value=[activity, duplicate]
+                    )
+                ),
+            ),
+        ):
+            with pytest.raises(ValueError, match="existe déjà"):
+                await update_personal_activity(
+                    activity.id,
+                    user_id,
+                    " NATATION ",
+                )
+
+    asyncio.run(run_test())
