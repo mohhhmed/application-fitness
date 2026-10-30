@@ -8,6 +8,8 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+    env_file:
+      - .env
     environment:
       CORS_ORIGINS: http://localhost:5173,http://localhost:8081
       WATCHFILES_FORCE_POLLING: "true"
