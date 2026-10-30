@@ -14,4 +14,5 @@ COPY . .
 EXPOSE 8000
 
 # --reload : le serveur redémarre à chaque modification du code (mode dev)
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+# --reload-dir app : ne surveille que le code (évite de scanner .venv monté par le volume)
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
