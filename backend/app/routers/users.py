@@ -9,13 +9,18 @@ from app.schemas.user import UserOut, UserUpdate
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-@router.get("/me", response_model=UserOut)
+@router.get("/me", response_model=UserOut, summary="Mon profil")
 async def read_me(user: User = Depends(get_current_user)) -> User:
     """Renvoie le profil de l'utilisateur connecté."""
     return user
 
 
-@router.patch("/me", response_model=UserOut)
+@router.patch(
+    "/me",
+    response_model=UserOut,
+    summary="Modifier mon profil",
+    responses={409: {"description": "Email déjà utilisé"}},
+)
 async def update_me(
     body: UserUpdate, user: User = Depends(get_current_user)
 ) -> User:

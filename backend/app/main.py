@@ -17,6 +17,13 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Application Fitness API",
     version="0.1.0",
+    description=(
+        "API de l'application Fitness.\n\n"
+        "**Auth** : inscription / connexion / refresh / logout (JWT access + refresh).\n"
+        "**Users** : accès à ses propres données (RG1).\n"
+        "**Admin** : gestion des comptes (rôle admin requis).\n\n"
+        "Les routes protégées attendent `Authorization: Bearer <access_token>`."
+    ),
     lifespan=lifespan,
 )
 

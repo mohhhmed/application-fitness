@@ -9,7 +9,7 @@ from app.models.user import User
 
 
 async def init_db() -> None:
-    """Initialise Beanie sur la base configurée. Sans URI, laisse l'API démarrer (tests/dev)."""
+    """Initialise Beanie sur la base configurée. Sans URI, l'API démarre sans DB (tests)."""
     if not settings.mongodb_uri:
         return
     client = AsyncIOMotorClient(settings.mongodb_uri)

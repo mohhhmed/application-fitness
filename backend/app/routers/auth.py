@@ -40,7 +40,13 @@ async def _issue_tokens(user: User) -> TokenPair:
     )
 
 
-@router.post("/register", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=UserOut,
+    status_code=status.HTTP_201_CREATED,
+    summary="Inscription",
+    responses={409: {"description": "Email déjà utilisé"}},
+)
 async def register(body: RegisterRequest) -> User:
     """Inscription : email unique (409 si déjà pris), mot de passe validé puis hashé."""
     if await User.find_one(User.email == body.email):
@@ -53,7 +59,15 @@ async def register(body: RegisterRequest) -> User:
     return user
 
 
-@router.post("/login", response_model=TokenPair)
+@router.post(
+    "/login",
+    response_model=TokenPair,
+    summary="Connexion",
+    responses={
+        401: {"description": "Email ou mot de passe incorrect"},
+        403: {"description": "Compte désactivé"},
+    },
+)
 async def login(body: LoginRequest) -> TokenPair:
     """Connexion : vérifie les identifiants et émet un couple de jetons."""
     user = await User.find_one(User.email == body.email)
@@ -64,7 +78,12 @@ async def login(body: LoginRequest) -> TokenPair:
     return await _issue_tokens(user)
 
 
-@router.post("/refresh", response_model=TokenPair)
+@router.post(
+    "/refresh",
+    response_model=TokenPair,
+    summary="Rafraîchir les jetons",
+    responses={401: {"description": "Refresh token invalide, révoqué ou expiré"}},
+)
 async def refresh(body: RefreshRequest) -> TokenPair:
     """Échange un refresh token valide contre un nouveau couple (rotation)."""
     stored = await RefreshToken.find_one(
@@ -84,7 +103,11 @@ async def refresh(body: RefreshRequest) -> TokenPair:
     return await _issue_tokens(user)
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Déconnexion",
+)
 async def logout(body: RefreshRequest) -> None:
     """Déconnexion : révoque le refresh token en base (idempotent)."""
     stored = await RefreshToken.find_one(
