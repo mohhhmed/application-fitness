@@ -2,6 +2,7 @@
   "expo": {
     "name": "Application Fitness",
     "slug": "appfitness",
+    "scheme": "appfitness",
     "owner": "chirontrackapp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -23,7 +24,9 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-router",
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {
