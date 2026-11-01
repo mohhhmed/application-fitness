@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
 from app.api import health, metrics
+from app.api.exercise_logs import activities_router, router as exercise_logs_router
 from app.config import settings
 from app.database import init_db
 from app.seed import seed_if_empty
@@ -49,3 +50,5 @@ async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
 # Ajouter ici chaque nouveau fichier de routes de app/api/
 app.include_router(health.router)
 app.include_router(metrics.router)
+app.include_router(exercise_logs_router)   # POST/PUT/DELETE /exercise-logs
+app.include_router(activities_router)      # GET /activities/{id}/exercise-logs
