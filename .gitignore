@@ -1,6 +1,7 @@
 # Environnement local (chaque dev a le sien)
 .env
 .env.local
+*credentials*.env
 
 # Dépendances / builds
 node_modules/

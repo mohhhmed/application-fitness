@@ -9,14 +9,14 @@ export type Metric = {
 };
 
 // Catalogue de toutes les métriques (distance, durée, allure…)
-export const getMetrics = () => api<Metric[]>('/api/metrics');
+export const getMetrics = () => api<Metric[]>('/metrics');
 
-// Métriques suivies pour une activité. `userId` est temporaire : il viendra de l'utilisateur connecté.
-export const getTrackedMetrics = (activityId: string, userId: string) =>
-  api<Metric[]>(`/api/sport-activities/${activityId}/metrics?user_id=${userId}`);
+// Métriques suivies par l'utilisateur connecté pour une activité
+export const getTrackedMetrics = (activityId: string) =>
+  api<Metric[]>(`/activities/${activityId}/metrics`);
 
-export const setTrackedMetrics = (activityId: string, userId: string, metricIds: string[]) =>
-  api<Metric[]>(`/api/sport-activities/${activityId}/metrics?user_id=${userId}`, {
+export const setTrackedMetrics = (activityId: string, metricIds: string[]) =>
+  api<Metric[]>(`/activities/${activityId}/metrics`, {
     method: 'PUT',
     body: JSON.stringify({ metric_ids: metricIds }),
   });

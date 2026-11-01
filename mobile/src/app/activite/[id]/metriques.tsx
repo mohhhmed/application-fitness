@@ -5,22 +5,21 @@ import { Button, FlatList, StyleSheet, Switch, Text, View } from 'react-native';
 import { ApiError } from '../../../services/api';
 import { getMetrics, getTrackedMetrics, setTrackedMetrics, type Metric } from '../../../services/metrics';
 
-// Écran « métriques suivies » d'une activité (route "/activite/<id>/metriques?userId=<id>").
-// userId est temporaire : il viendra de l'utilisateur connecté une fois l'authentification en place.
+// Écran « métriques suivies » d'une activité (route "/activite/<id>/metriques"), pour l'utilisateur connecté.
 export default function ActivityMetricsScreen() {
-  const { id, userId } = useLocalSearchParams<{ id: string; userId: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const [catalog, setCatalog] = useState<Metric[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([getMetrics(), getTrackedMetrics(id, userId)])
+    Promise.all([getMetrics(), getTrackedMetrics(id)])
       .then(([all, tracked]) => {
         setCatalog(all);
         setSelected(tracked.map((metric) => metric.id));
       })
       .catch((error: ApiError) => setMessage(error.message));
-  }, [id, userId]);
+  }, [id]);
 
   const toggle = (metricId: string) =>
     setSelected((current) =>
@@ -28,7 +27,7 @@ export default function ActivityMetricsScreen() {
     );
 
   const save = () =>
-    setTrackedMetrics(id, userId, selected)
+    setTrackedMetrics(id, selected)
       .then(() => setMessage('Métriques enregistrées'))
       .catch((error: ApiError) => setMessage(error.message));
 

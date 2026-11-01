@@ -11,8 +11,10 @@ from pymongo import AsyncMongoClient
 
 from app import database
 from app.config import settings
+from app.core.deps import get_current_user
 from app.main import app
 from app.models import ExerciseLog, Metric, RecordedMetric, SportActivity
+from app.models.user import Role, User
 from app.schemas.metric import MetricValueIn
 from app.services.metric import parse_value, to_recorded_metrics
 
@@ -21,10 +23,26 @@ from app.services.metric import parse_value, to_recorded_metrics
 def client() -> Iterator[TestClient]:
     # Chaque TestClient tourne dans sa propre boucle asyncio, et le client MongoDB reste lié
     # à la première qui l'a utilisé (ex. test_health.py) : on en crée un neuf pour ce fichier.
-    database.client = AsyncMongoClient(settings.mongodb_url, tz_aware=True)
+    database.client = AsyncMongoClient(settings.mongodb_uri, tz_aware=True)
     # Le "with" déclenche le démarrage de l'app : connexion à MongoDB et seed du catalogue
     with TestClient(app) as client:
         yield client
+
+
+def login_as(role: Role = Role.SPORTIF) -> PydanticObjectId:
+    """Se fait passer pour un utilisateur connecté (comme les tests des activités) et renvoie son id."""
+    user = User.model_construct(email="test@example.com", hashed_password="x", role=role, is_active=True)
+    user.id = PydanticObjectId()
+    app.dependency_overrides[get_current_user] = lambda: user
+    return user.id
+
+
+@pytest.fixture(autouse=True)
+def logged_in_athlete() -> Iterator[None]:
+    """Par défaut, chaque test est connecté en sportif."""
+    login_as(Role.SPORTIF)
+    yield
+    app.dependency_overrides.clear()
 
 
 def run(client: TestClient, coroutine_function, *args):
@@ -33,7 +51,7 @@ def run(client: TestClient, coroutine_function, *args):
 
 
 def metric_id(client: TestClient, name: str) -> str:
-    return next(metric["id"] for metric in client.get("/api/metrics").json() if metric["name"] == name)
+    return next(metric["id"] for metric in client.get("/metrics").json() if metric["name"] == name)
 
 
 def activity_id(client: TestClient, name: str) -> str:
@@ -49,7 +67,7 @@ def activity_id(client: TestClient, name: str) -> str:
 
 
 def test_catalog_lists_metrics_with_unit(client: TestClient) -> None:
-    response = client.get("/api/metrics")
+    response = client.get("/metrics")
     assert response.status_code == 200
     metrics = {metric["name"]: metric for metric in response.json()}
     assert metrics["Distance"]["unit"] == "km"
@@ -57,8 +75,8 @@ def test_catalog_lists_metrics_with_unit(client: TestClient) -> None:
 
 
 def test_choose_tracked_metrics_for_activity(client: TestClient) -> None:
-    user_id = str(PydanticObjectId())  # utilisateur neuf : aucune donnée existante
-    url = f"/api/sport-activities/{activity_id(client, 'Vélo')}/metrics?user_id={user_id}"
+    login_as()  # utilisateur neuf : aucune donnée existante
+    url = f"/activities/{activity_id(client, 'Vélo')}/metrics"
     assert client.get(url).json() == []
 
     chosen = [metric_id(client, "Durée"), metric_id(client, "Distance"), metric_id(client, "Durée")]
@@ -75,11 +93,10 @@ def test_choose_tracked_metrics_for_activity(client: TestClient) -> None:
 
 
 def test_choose_unknown_metric_or_activity(client: TestClient) -> None:
-    user_id = str(PydanticObjectId())
     unknown = str(PydanticObjectId())
-    url = f"/api/sport-activities/{activity_id(client, 'Vélo')}/metrics?user_id={user_id}"
+    url = f"/activities/{activity_id(client, 'Vélo')}/metrics"
     assert client.put(url, json={"metric_ids": [unknown]}).status_code == 404
-    assert client.get(f"/api/sport-activities/{unknown}/metrics?user_id={user_id}").status_code == 404
+    assert client.get(f"/activities/{unknown}/metrics").status_code == 404
 
 
 # ---------------------------------------------------------------------------
@@ -158,8 +175,9 @@ def test_same_metric_twice_is_refused(client: TestClient) -> None:
 
 
 def test_unit_locked_once_used(client: TestClient) -> None:
+    login_as(Role.ADMIN)
     metric = run(client, Metric(name=f"Test RG9 {PydanticObjectId()}", unit="m", kind="number").insert)
-    url = f"/api/metrics/{metric.id}"
+    url = f"/metrics/{metric.id}"
     log = None
     try:
         # Pas encore utilisée : l'unité peut changer
@@ -189,7 +207,8 @@ def test_unit_locked_once_used(client: TestClient) -> None:
 
 
 def test_duration_unit_must_be_a_time_unit(client: TestClient) -> None:
-    response = client.patch(f"/api/metrics/{metric_id(client, 'Durée')}", json={"unit": "km"})
+    login_as(Role.ADMIN)
+    response = client.patch(f"/metrics/{metric_id(client, 'Durée')}", json={"unit": "km"})
     assert response.status_code == 422
 
 
@@ -238,3 +257,19 @@ def test_session_with_invalid_metric_is_refused(client: TestClient, metric: dict
 def test_session_with_same_metric_twice_is_refused(client: TestClient) -> None:
     metric = {"name": "Distance", "value": 5, "unit": "km"}
     assert post_log(client, [metric, metric]).status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Droits : connexion obligatoire, catalogue modifiable par l'administrateur seulement
+# ---------------------------------------------------------------------------
+
+
+def test_athlete_cannot_change_a_unit(client: TestClient) -> None:
+    response = client.patch(f"/metrics/{metric_id(client, 'Distance')}", json={"unit": "m"})
+    assert response.status_code == 403
+
+
+def test_routes_require_login(client: TestClient) -> None:
+    app.dependency_overrides.clear()
+    assert client.get("/metrics").status_code == 401
+    assert client.get(f"/activities/{PydanticObjectId()}/metrics").status_code == 401
