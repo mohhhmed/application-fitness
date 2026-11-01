@@ -11,10 +11,10 @@ from app.db import init_db
 from app.models.user import Role, User
 
 USERS = [
-    {"email": "admin@fitness.dev", "password": "admin12345", "role": Role.ADMIN},
-    {"email": "sportif1@fitness.dev", "password": "sportif123", "role": Role.SPORTIF},
-    {"email": "sportif2@fitness.dev", "password": "sportif123", "role": Role.SPORTIF},
-    {"email": "sportif3@fitness.dev", "password": "sportif123", "role": Role.SPORTIF},
+    {"email": "admin@fitness.dev", "first_name": "Admin", "password": "admin12345", "role": Role.ADMIN},
+    {"email": "sportif1@fitness.dev", "first_name": "Léa", "password": "sportif123", "role": Role.SPORTIF},
+    {"email": "sportif2@fitness.dev", "first_name": "Marc", "password": "sportif123", "role": Role.SPORTIF},
+    {"email": "sportif3@fitness.dev", "first_name": "Nina", "password": "sportif123", "role": Role.SPORTIF},
 ]
 
 
@@ -26,7 +26,9 @@ async def main() -> None:
             continue
         await User(
             email=data["email"],
+            first_name=data["first_name"],
             hashed_password=hash_password(data["password"]),
+            health_data_consent=True,
             role=data["role"],
         ).insert()
         print(f"OK    {data['email']} ({data['role']})")

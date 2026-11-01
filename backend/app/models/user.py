@@ -14,7 +14,9 @@ class Role(StrEnum):
 
 class User(Document):
     email: EmailStr
+    first_name: str = ""
     hashed_password: str
+    health_data_consent: bool = False
     role: Role = Role.SPORTIF
     is_active: bool = True
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))

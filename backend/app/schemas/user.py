@@ -1,7 +1,7 @@
 """Schémas Pydantic d'entrée/sortie pour les utilisateurs."""
 
 from beanie import PydanticObjectId
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models.user import Role
 
@@ -11,13 +11,30 @@ class UserOut(BaseModel):
 
     id: PydanticObjectId
     email: EmailStr
+    first_name: str
     role: Role
     is_active: bool
 
 
 class RegisterRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
+    first_name: str = Field(min_length=1, max_length=50)
+    password: str = Field(min_length=10, max_length=128)
+    health_data_consent: bool
+
+    @field_validator("password")
+    @classmethod
+    def password_must_contain_digit(cls, value: str) -> str:
+        if not any(c.isdigit() for c in value):
+            raise ValueError("Le mot de passe doit contenir au moins un chiffre")
+        return value
+
+    @field_validator("health_data_consent")
+    @classmethod
+    def consent_must_be_given(cls, value: bool) -> bool:
+        if value is not True:
+            raise ValueError("Le consentement aux données de santé est obligatoire")
+        return value
 
 
 class UserUpdate(BaseModel):
