@@ -83,6 +83,24 @@ classDiagram
     SportActivity "1" --> "*" Objective
     ExerciseLog *-- "*" RecordedMetric
     Objective *-- "*" ObjectiveMetric
+
+    class Metric {
+        <<collection metrics — catalogue>>
+        ObjectId _id
+        str name (unique)
+        str unit
+        str kind  "number | integer | duration | pace"
+    }
+    class TrackedMetrics {
+        <<collection tracked_metrics>>
+        ObjectId _id
+        ObjectId user_id
+        ObjectId activity_id
+        ObjectId[] metric_ids
+    }
+    User "1" --> "*" TrackedMetrics
+    SportActivity "1" --> "*" TrackedMetrics
+    TrackedMetrics --> "*" Metric : métriques suivies
 ```
 
 `?` = facultatif. **Intégré** = rangé à l'intérieur du document parent (pas de collection séparée).
@@ -133,6 +151,21 @@ classDiagram
 | `start_date`, `end_date` | date | **RG3** : fin strictement après début (vérifié par le modèle) |
 | `metrics` | liste de `{ name, target_value, unit }` | les cibles, ex. `{ "Distance", 100, "km" }` |
 
+### `metrics` (catalogue des métriques, B9) : `app/models/metric.py`
+
+| Champ | Type | Note |
+|---|---|---|
+| `name` | texte | **unique** (index). Les séances retrouvent la métrique par ce nom (`metrics.name` dans `exercise_logs`) |
+| `unit` | texte | ex. `km`, `min`, `reps`. **RG9** : ne change plus dès qu'une séance l'utilise |
+| `kind` | `"number"`, `"integer"`, `"duration"` ou `"pace"` | format de saisie. Une durée (`1:05:30`) ou une allure (`5:30`) est convertie en nombre dans l'unité : 65,5 min, 5,5 min/km |
+
+### `tracked_metrics` (métriques suivies, B9) : `app/models/metric.py`
+
+| Champ | Type | Note |
+|---|---|---|
+| `user_id`, `activity_id` | id | **un seul document** par utilisateur et par activité (index unique) |
+| `metric_ids` | liste d'id | les métriques du catalogue suivies, dans l'ordre du formulaire de séance |
+
 ## Règles de gestion
 
 Les énoncés ci-dessous sont repris tels quels du document d'expression des besoins (section 6). Pour chaque règle, on précise ce qu'elle implique concrètement, où elle doit être codée et ce qui est déjà fait.
@@ -149,7 +182,7 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
 | RG6 | L'avancement d'un objectif se calcule uniquement sur les séances comprises dans sa période. | À faire | `services/objective.py` |
 | RG7 | Un objectif passe à « atteint » dès la cible franchie, à « échoué » à la date de fin sinon. | À faire | `services/objective.py` |
 | RG8 | Supprimer une activité n'efface pas l'historique : elle est archivée. | Champ prévu, logique à faire | `services/sport_activity.py` |
-| RG9 | Une métrique a une unité unique, non modifiable une fois des données saisies. | À faire | `services/exercise_log.py` |
+| RG9 | Une métrique a une unité unique, non modifiable une fois des données saisies. | Fait | `services/metric.py` |
 
 ### RG1 : cloisonnement des données
 
@@ -273,7 +306,11 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
 
 **Où et comment** : `services/exercise_log.py`, à la création et à la modification d'une séance. On recherche une séance existante de l'utilisateur, sur la même activité, contenant une métrique du même nom. Si son unité diffère, on répond 409 avec un message qui donne l'unité attendue. Si l'équipe crée plus tard un catalogue de métriques (B9, B12), la règle se déplacera dans son service : l'unité ne pourra plus être modifiée dès qu'une séance l'utilise.
 
-**État** : à faire.
+**Avec le catalogue (B9)** : `services/metric.py`, à deux endroits.
+- `change_unit()` (route `PATCH /api/metrics/{id}`) : si une séance contient une métrique de ce nom, réponse 409 avec l'unité actuelle.
+- `check_recorded_metrics()` : appelée à la création et à la modification d'une séance (`api/exercise_logs.py`). Chaque métrique reçue sous la forme `{ name, value, unit }` doit exister dans le catalogue, avec la même unité (sinon 409) et une valeur positive (sinon 422). `to_recorded_metrics()` fait la même chose pour un client qui enverrait `{ metric_id, value }`.
+
+**État** : fait.
 
 ## Création et données de départ
 
@@ -281,5 +318,6 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
 - **Seed** (`app/seed.py`) : lancé automatiquement au démarrage **si la base ne contient aucun utilisateur**. Il crée :
   - le catalogue : Course à pied, Musculation, Natation, Vélo, Randonnée, Yoga ;
   - un admin (identifiants dans `.env` : `ADMIN_EMAIL` / `ADMIN_PASSWORD`, par défaut `admin@chirontrack.fr` / `admin12345`) ;
-  - une sportive de démo, `lea.martin@demo.fr` / `demo12345`, avec 3 séances et 1 objectif.
+  - une sportive de démo, `lea.martin@demo.fr` / `demo12345`, avec 3 séances, 1 objectif et ses métriques suivies (course, musculation).
+- Le **catalogue des métriques** (Distance, Durée, Allure, Répétitions, Charge, Dénivelé positif, Distance natation, FC moyenne, Séries, Calories) est créé à **chaque démarrage** s'il manque, même dans une base déjà remplie.
 - Ces identifiants servent **uniquement en développement**.

@@ -5,11 +5,11 @@ import { ACTIVITIES, actOf, createLog, updateLog } from '../api';
 import { RESSENTI, dateText, inputValue, metric, parseDay, toNum } from '../utils';
 import { Button, C, Chip, Field, Header, Screen } from '../ui';
 
-// Métriques proposées par activité (définies à la carte 6)
+// Métriques proposées par activité : elles doivent exister dans le catalogue (GET /api/metrics, carte B9)
 const METRICS = {
   'Course à pied': [{ name: 'Distance', unit: 'km', full: true }, { name: 'Allure', unit: 'min/km' }, { name: 'FC moyenne', unit: 'bpm' }],
   Musculation: [{ name: 'Charge', unit: 'kg' }, { name: 'Répétitions', unit: 'reps' }],
-  Natation: [{ name: 'Distance', unit: 'm', full: true }],
+  Natation: [{ name: 'Distance natation', unit: 'm', full: true }],
 };
 const blank = (a) => METRICS[a.name].map((f) => ({ ...f, value: '' }));
 
@@ -132,9 +132,8 @@ export default function NewSession({ log, nav }) {
           </View>
           {act.name === 'Musculation' && (
             <View style={st.chips}>
-              {!fields.some((f) => f.name === 'Séries') && <Chip small label="+ Séries" onPress={() => add({ name: 'Séries', unit: '' })} />}
+              {!fields.some((f) => f.name === 'Séries') && <Chip small label="+ Séries" onPress={() => add({ name: 'Séries', unit: 'séries' })} />}
               {!fields.some((f) => f.name === 'Calories') && <Chip small label="+ Calories" onPress={() => add({ name: 'Calories', unit: 'kcal' })} />}
-              <Chip small label="+ Autre" onPress={() => add({ name: '', unit: '', custom: true })} />
             </View>
           )}
 

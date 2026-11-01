@@ -449,7 +449,7 @@ Liste des règles de gestion et emplacement prévu :
 | RG6 | L'avancement d'un objectif se calcule uniquement sur les séances comprises dans sa période. | À faire | `services/objective.py` |
 | RG7 | Un objectif passe à « atteint » dès la cible franchie, à « échoué » à la date de fin sinon. | À faire | `services/objective.py` |
 | RG8 | Supprimer une activité n'efface pas l'historique : elle est archivée. | Champ `is_archived` prévu | `services/sport_activity.py` |
-| RG9 | Une métrique a une unité unique, non modifiable une fois des données saisies. | À faire | `services/exercise_log.py` |
+| RG9 | Une métrique a une unité unique, non modifiable une fois des données saisies. | Fait | `services/metric.py` |
 
 Avant de coder une règle, lis sa fiche dans [docs/database.md](docs/database.md#règles-de-gestion). Chaque fiche détaille ce que la règle implique, donne un exemple chiffré, et indique le code HTTP et le message à renvoyer.
 

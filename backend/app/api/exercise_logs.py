@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 
 from app.models import ExerciseLog, RecordedMetric, SportActivity
+from app.services.metric import check_recorded_metrics
 
 router = APIRouter(prefix="/exercise-logs", tags=["exercise-logs"])
 
@@ -67,9 +68,10 @@ def current_user(x_user_id: str = Header()) -> str:
     return x_user_id
 
 
-def _save(log_id: str, user_id: str, body: ExerciseLogIn) -> ExerciseLogOut:
+async def _save(log_id: str, user_id: str, body: ExerciseLogIn) -> ExerciseLogOut:
     if body.activity_id not in ACTIVITY_IDS:
         raise HTTPException(404, "Activité introuvable")
+    await check_recorded_metrics(body.metrics)  # catalogue des métriques (B9) et RG9
     data = ExerciseLogOut(
         _id=log_id,
         user_id=user_id,
@@ -91,14 +93,14 @@ def _own(log_id: str, user_id: str) -> ExerciseLogOut:
 # ---------------------------------------------------------------------------
 
 @router.post("", response_model=ExerciseLogOut, status_code=201)
-def create_log(body: ExerciseLogIn, user_id: str = Depends(current_user)):
-    return _save(uuid4().hex[:24], user_id, body)
+async def create_log(body: ExerciseLogIn, user_id: str = Depends(current_user)):
+    return await _save(uuid4().hex[:24], user_id, body)
 
 
 @router.put("/{log_id}", response_model=ExerciseLogOut)
-def update_log(log_id: str, body: ExerciseLogIn, user_id: str = Depends(current_user)):
+async def update_log(log_id: str, body: ExerciseLogIn, user_id: str = Depends(current_user)):
     _own(log_id, user_id)
-    return _save(log_id, user_id, body)
+    return await _save(log_id, user_id, body)
 
 
 @router.delete("/{log_id}", status_code=204)

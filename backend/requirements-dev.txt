@@ -1,4 +1,6 @@
 -r requirements.txt
 pytest==9.1.1
+ruff==0.14.3
+
 # Client HTTP utilisé par le TestClient de FastAPI
 httpx2==2.13.1
