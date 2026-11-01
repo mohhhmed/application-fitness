@@ -16,6 +16,10 @@ async def get_many(metric_ids: list[PydanticObjectId]) -> list[Metric]:
     return await Metric.find(In(Metric.id, metric_ids)).to_list()
 
 
+async def get_by_names(names: list[str]) -> list[Metric]:
+    return await Metric.find(In(Metric.name, names)).to_list()
+
+
 async def save(metric: Metric) -> Metric:
     return await metric.save()
 

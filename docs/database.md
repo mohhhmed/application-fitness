@@ -308,7 +308,7 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
 
 **Avec le catalogue (B9)** : `services/metric.py`, à deux endroits.
 - `change_unit()` (route `PATCH /api/metrics/{id}`) : si une séance contient une métrique de ce nom, réponse 409 avec l'unité actuelle.
-- `to_recorded_metrics()` : le client envoie `{ metric_id, value }` et le nom et l'unité sont repris du catalogue. Une séance ne peut donc pas utiliser une autre unité. `services/exercise_log.py` doit appeler cette fonction à la création et à la modification d'une séance.
+- `check_recorded_metrics()` : appelée à la création et à la modification d'une séance (`api/exercise_logs.py`). Chaque métrique reçue sous la forme `{ name, value, unit }` doit exister dans le catalogue, avec la même unité (sinon 409) et une valeur positive (sinon 422). `to_recorded_metrics()` fait la même chose pour un client qui enverrait `{ metric_id, value }`.
 
 **État** : fait.
 
@@ -319,5 +319,5 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
   - le catalogue : Course à pied, Musculation, Natation, Vélo, Randonnée, Yoga ;
   - un admin (identifiants dans `.env` : `ADMIN_EMAIL` / `ADMIN_PASSWORD`, par défaut `admin@chirontrack.fr` / `admin12345`) ;
   - une sportive de démo, `lea.martin@demo.fr` / `demo12345`, avec 3 séances, 1 objectif et ses métriques suivies (course, musculation).
-- Le **catalogue des métriques** (Distance, Durée, Allure, Répétitions, Charge, Dénivelé positif) est créé à **chaque démarrage** s'il manque, même dans une base déjà remplie.
+- Le **catalogue des métriques** (Distance, Durée, Allure, Répétitions, Charge, Dénivelé positif, Distance natation, FC moyenne, Séries, Calories) est créé à **chaque démarrage** s'il manque, même dans une base déjà remplie.
 - Ces identifiants servent **uniquement en développement**.

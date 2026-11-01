@@ -121,6 +121,32 @@ async def to_recorded_metrics(values: list[MetricValueIn]) -> list[RecordedMetri
     return recorded
 
 
+async def check_recorded_metrics(recorded: list[RecordedMetric]) -> None:
+    """Vérifie les métriques d'une séance reçues sous la forme { name, value, unit }.
+
+    Chaque métrique doit exister dans le catalogue, avec la même unité (RG9), et sa valeur doit
+    être un nombre positif. Sans objectif actif, aucune métrique n'est obligatoire (RG5, B21).
+    """
+    names = [item.name for item in recorded]
+    if len(set(names)) != len(names):
+        raise HTTPException(status_code=422, detail="Une métrique ne peut être saisie qu'une fois par séance.")
+
+    catalog = {metric.name: metric for metric in await crud.get_by_names(names)}
+    for item in recorded:
+        metric = catalog.get(item.name)
+        if not metric:
+            raise HTTPException(status_code=422, detail=f"Métrique inconnue : « {item.name} ».")
+        if item.unit != metric.unit:
+            raise HTTPException(
+                status_code=409,
+                detail=f"« {metric.name} » s'exprime en {metric.unit} (et non en {item.unit}).",
+            )
+        if not item.value > 0:  # refuse aussi NaN
+            raise _invalid(metric, "la valeur doit être positive")
+        if metric.kind == "integer" and not item.value.is_integer():
+            raise _invalid(metric, "nombre entier attendu")
+
+
 def parse_value(metric: Metric, raw: float | str) -> float:
     """Vérifie une valeur saisie et la renvoie en nombre, dans l'unité de la métrique.
 

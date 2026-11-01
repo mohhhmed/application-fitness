@@ -191,3 +191,50 @@ def test_unit_locked_once_used(client: TestClient) -> None:
 def test_duration_unit_must_be_a_time_unit(client: TestClient) -> None:
     response = client.patch(f"/api/metrics/{metric_id(client, 'Durée')}", json={"unit": "km"})
     assert response.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# Enregistrement d'une séance : métriques contrôlées par le catalogue
+# ---------------------------------------------------------------------------
+
+COURSE = "64f000000000000000000001"  # activité de test de la carte 7
+
+
+def post_log(client: TestClient, metrics: list[dict]):
+    body = {
+        "date": "2026-10-01T08:00:00Z",
+        "difficulty": 2,
+        "activity_id": COURSE,
+        "metrics": metrics,
+    }
+    return client.post("/exercise-logs", json=body, headers={"X-User-Id": "test-b9"})
+
+
+def test_session_with_valid_metrics_is_saved(client: TestClient) -> None:
+    metrics = [{"name": "Distance", "value": 8.2, "unit": "km"}, {"name": "Durée", "value": 42, "unit": "min"}]
+    assert post_log(client, metrics).status_code == 201
+    assert post_log(client, []).status_code == 201  # sans objectif actif, saisie libre (RG5, B21)
+
+
+def test_session_with_wrong_unit_is_refused(client: TestClient) -> None:
+    response = post_log(client, [{"name": "Distance", "value": 5000, "unit": "m"}])
+    assert response.status_code == 409  # RG9
+    assert "km" in response.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    "metric",
+    [
+        {"name": "Distance", "value": -3, "unit": "km"},
+        {"name": "Distance", "value": 0, "unit": "km"},
+        {"name": "Répétitions", "value": 2.5, "unit": "reps"},
+        {"name": "Vitesse du vent", "value": 3, "unit": "km/h"},
+    ],
+)
+def test_session_with_invalid_metric_is_refused(client: TestClient, metric: dict) -> None:
+    assert post_log(client, [metric]).status_code == 422
+
+
+def test_session_with_same_metric_twice_is_refused(client: TestClient) -> None:
+    metric = {"name": "Distance", "value": 5, "unit": "km"}
+    assert post_log(client, [metric, metric]).status_code == 422

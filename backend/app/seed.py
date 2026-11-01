@@ -30,6 +30,10 @@ METRIC_CATALOG = [
     ("Répétitions", "reps", "integer"),
     ("Charge", "kg", "number"),
     ("Dénivelé positif", "m", "number"),
+    ("Distance natation", "m", "number"),  # RG9 : une autre unité que « Distance » (km) = une autre métrique
+    ("FC moyenne", "bpm", "integer"),
+    ("Séries", "séries", "integer"),
+    ("Calories", "kcal", "number"),
 ]
 
 DEMO_EMAIL = "lea.martin@demo.fr"

@@ -15,6 +15,8 @@ RUN, GYM, _ = sorted(ACTIVITY_IDS)
 @pytest.fixture(autouse=True)
 def clean():
     LOGS.clear()
+    with client:  # démarre l'app (connexion à MongoDB) : le catalogue des métriques est lu en base
+        yield
 
 
 def body(days=0, **kw):
