@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from app.api import health
+from app.api import health, metrics
 from app.config import settings
 from app.database import init_db
 from app.seed import seed_if_empty
@@ -48,3 +48,4 @@ async def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
 
 # Ajouter ici chaque nouveau fichier de routes de app/api/
 app.include_router(health.router)
+app.include_router(metrics.router)

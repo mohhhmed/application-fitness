@@ -8,16 +8,46 @@ import asyncio
 from datetime import date, datetime, timedelta, timezone
 
 from app.config import settings
-from app.models import ExerciseLog, Objective, ObjectiveMetric, RecordedMetric, SportActivity, User
+from app.models import (
+    ExerciseLog,
+    Metric,
+    Objective,
+    ObjectiveMetric,
+    RecordedMetric,
+    SportActivity,
+    TrackedMetrics,
+    User,
+)
 from app.security import hash_password
 
 CATALOG = ["Course à pied", "Musculation", "Natation", "Vélo", "Randonnée", "Yoga"]
+
+# Catalogue des métriques (B9) : nom, unité, format de saisie (voir app/models/metric.py)
+METRIC_CATALOG = [
+    ("Distance", "km", "number"),
+    ("Durée", "min", "duration"),
+    ("Allure", "min/km", "pace"),
+    ("Répétitions", "reps", "integer"),
+    ("Charge", "kg", "number"),
+    ("Dénivelé positif", "m", "number"),
+]
 
 DEMO_EMAIL = "lea.martin@demo.fr"
 DEMO_PASSWORD = "demo12345"
 
 
+async def seed_metrics() -> dict[str, Metric]:
+    """Catalogue des métriques, sans doublon si on relance."""
+    metrics: dict[str, Metric] = {}
+    for name, unit, kind in METRIC_CATALOG:
+        existing = await Metric.find_one(Metric.name == name)
+        metrics[name] = existing or await Metric(name=name, unit=unit, kind=kind).insert()
+    return metrics
+
+
 async def seed() -> None:
+    metrics = await seed_metrics()
+
     # Catalogue (sans doublon si on relance)
     activities: dict[str, SportActivity] = {}
     for name in CATALOG:
@@ -101,8 +131,25 @@ async def seed() -> None:
         metrics=[ObjectiveMetric(name="Distance", target_value=100, unit="km")],
     ).insert()
 
+    # Métriques suivies par Léa (B9)
+    await TrackedMetrics.insert_many(
+        [
+            TrackedMetrics(
+                user_id=lea.id,
+                activity_id=run.id,
+                metric_ids=[metrics["Distance"].id, metrics["Durée"].id, metrics["Allure"].id],
+            ),
+            TrackedMetrics(
+                user_id=lea.id,
+                activity_id=gym.id,
+                metric_ids=[metrics["Charge"].id, metrics["Répétitions"].id],
+            ),
+        ]
+    )
+
 
 async def seed_if_empty() -> None:
+    await seed_metrics()  # aussi dans une base déjà remplie, créée avant le catalogue des métriques
     if await User.count() == 0:
         await seed()
 

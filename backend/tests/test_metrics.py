@@ -1,0 +1,193 @@
+"""Carte B9 : catalogue des métriques, métriques suivies par activité, valeurs saisies, RG9."""
+
+from collections.abc import Iterator
+from datetime import datetime, timezone
+
+import pytest
+from beanie import PydanticObjectId
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from pymongo import AsyncMongoClient
+
+from app import database
+from app.config import settings
+from app.main import app
+from app.models import ExerciseLog, Metric, RecordedMetric, SportActivity
+from app.schemas.metric import MetricValueIn
+from app.services.metric import parse_value, to_recorded_metrics
+
+
+@pytest.fixture(scope="module")
+def client() -> Iterator[TestClient]:
+    # Chaque TestClient tourne dans sa propre boucle asyncio, et le client MongoDB reste lié
+    # à la première qui l'a utilisé (ex. test_health.py) : on en crée un neuf pour ce fichier.
+    database.client = AsyncMongoClient(settings.mongodb_url, tz_aware=True)
+    # Le "with" déclenche le démarrage de l'app : connexion à MongoDB et seed du catalogue
+    with TestClient(app) as client:
+        yield client
+
+
+def run(client: TestClient, coroutine_function, *args):
+    """Exécute une fonction async (accès direct à la base) dans la boucle de l'app."""
+    return client.portal.call(coroutine_function, *args)
+
+
+def metric_id(client: TestClient, name: str) -> str:
+    return next(metric["id"] for metric in client.get("/api/metrics").json() if metric["name"] == name)
+
+
+def activity_id(client: TestClient, name: str) -> str:
+    async def find() -> SportActivity | None:
+        return await SportActivity.find_one(SportActivity.name == name, SportActivity.user_id == None)  # noqa: E711
+
+    return str(run(client, find).id)
+
+
+# ---------------------------------------------------------------------------
+# Catalogue et choix des métriques par activité
+# ---------------------------------------------------------------------------
+
+
+def test_catalog_lists_metrics_with_unit(client: TestClient) -> None:
+    response = client.get("/api/metrics")
+    assert response.status_code == 200
+    metrics = {metric["name"]: metric for metric in response.json()}
+    assert metrics["Distance"]["unit"] == "km"
+    assert metrics["Allure"]["kind"] == "pace"
+
+
+def test_choose_tracked_metrics_for_activity(client: TestClient) -> None:
+    user_id = str(PydanticObjectId())  # utilisateur neuf : aucune donnée existante
+    url = f"/api/sport-activities/{activity_id(client, 'Vélo')}/metrics?user_id={user_id}"
+    assert client.get(url).json() == []
+
+    chosen = [metric_id(client, "Durée"), metric_id(client, "Distance"), metric_id(client, "Durée")]
+    response = client.put(url, json={"metric_ids": chosen})
+    assert response.status_code == 200
+    assert [metric["name"] for metric in response.json()] == ["Durée", "Distance"]  # ordre gardé, sans doublon
+
+    # Le formulaire de séance relit ces champs avec leur unité
+    assert [(m["name"], m["unit"]) for m in client.get(url).json()] == [("Durée", "min"), ("Distance", "km")]
+
+    # Un nouveau choix remplace le précédent
+    client.put(url, json={"metric_ids": [metric_id(client, "Dénivelé positif")]})
+    assert [metric["name"] for metric in client.get(url).json()] == ["Dénivelé positif"]
+
+
+def test_choose_unknown_metric_or_activity(client: TestClient) -> None:
+    user_id = str(PydanticObjectId())
+    unknown = str(PydanticObjectId())
+    url = f"/api/sport-activities/{activity_id(client, 'Vélo')}/metrics?user_id={user_id}"
+    assert client.put(url, json={"metric_ids": [unknown]}).status_code == 404
+    assert client.get(f"/api/sport-activities/{unknown}/metrics?user_id={user_id}").status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Valeurs saisies dans une séance
+# ---------------------------------------------------------------------------
+
+# (nom, unité, format) : les Metric sont créées dans les tests, une fois la base connectée
+DISTANCE = ("Distance", "km", "number")
+REPS = ("Répétitions", "reps", "integer")
+DURATION = ("Durée", "min", "duration")
+PACE = ("Allure", "min/km", "pace")
+
+
+@pytest.mark.parametrize(
+    ("metric", "raw", "expected"),
+    [
+        (DISTANCE, 8.2, 8.2),
+        (DISTANCE, "8,2", 8.2),
+        (REPS, "12", 12),
+        (DURATION, "1:05:30", 65.5),
+        (DURATION, "42:00", 42),
+        (PACE, "5:30", 5.5),
+    ],
+)
+def test_valid_values(client: TestClient, metric: tuple[str, str, str], raw, expected: float) -> None:
+    name, unit, kind = metric
+    assert parse_value(Metric(name=name, unit=unit, kind=kind), raw) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("metric", "raw"),
+    [
+        (DISTANCE, -3),
+        (DISTANCE, 0),
+        (DISTANCE, "abc"),
+        (DISTANCE, "nan"),
+        (REPS, 2.5),
+        (DURATION, "42"),
+        (DURATION, "0:75"),
+        (DURATION, "0:00"),
+        (PACE, "5h30"),
+        (PACE, "5:60"),
+    ],
+)
+def test_invalid_values_are_refused(client: TestClient, metric: tuple[str, str, str], raw) -> None:
+    name, unit, kind = metric
+    with pytest.raises(HTTPException) as error:
+        parse_value(Metric(name=name, unit=unit, kind=kind), raw)
+    assert error.value.status_code == 422
+    assert name in error.value.detail
+
+
+def test_values_take_name_and_unit_from_catalog(client: TestClient) -> None:
+    values = [
+        MetricValueIn(metric_id=metric_id(client, "Distance"), value="10,5"),
+        MetricValueIn(metric_id=metric_id(client, "Allure"), value="5:15"),
+    ]
+    recorded = run(client, to_recorded_metrics, values)
+    assert [(m.name, m.value, m.unit) for m in recorded] == [("Distance", 10.5, "km"), ("Allure", 5.25, "min/km")]
+
+    # Sans objectif actif, aucune métrique n'est obligatoire (RG5, B21)
+    assert run(client, to_recorded_metrics, []) == []
+
+
+def test_same_metric_twice_is_refused(client: TestClient) -> None:
+    distance = metric_id(client, "Distance")
+    values = [MetricValueIn(metric_id=distance, value=5), MetricValueIn(metric_id=distance, value=6)]
+    with pytest.raises(HTTPException) as error:
+        run(client, to_recorded_metrics, values)
+    assert error.value.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# RG9 : l'unité ne change plus une fois des valeurs saisies
+# ---------------------------------------------------------------------------
+
+
+def test_unit_locked_once_used(client: TestClient) -> None:
+    metric = run(client, Metric(name=f"Test RG9 {PydanticObjectId()}", unit="m", kind="number").insert)
+    url = f"/api/metrics/{metric.id}"
+    log = None
+    try:
+        # Pas encore utilisée : l'unité peut changer
+        response = client.patch(url, json={"unit": "km"})
+        assert response.status_code == 200
+        assert response.json()["unit"] == "km"
+
+        log = run(
+            client,
+            ExerciseLog(
+                user_id=PydanticObjectId(),
+                activity_id=PydanticObjectId(),
+                date=datetime.now(timezone.utc),
+                metrics=[RecordedMetric(name=metric.name, value=3, unit="km")],
+            ).insert,
+        )
+
+        # Utilisée par une séance : changement refusé, même unité acceptée
+        response = client.patch(url, json={"unit": "m"})
+        assert response.status_code == 409
+        assert "km" in response.json()["detail"]
+        assert client.patch(url, json={"unit": "km"}).status_code == 200
+    finally:
+        if log:
+            run(client, log.delete)
+        run(client, metric.delete)
+
+
+def test_duration_unit_must_be_a_time_unit(client: TestClient) -> None:
+    response = client.patch(f"/api/metrics/{metric_id(client, 'Durée')}", json={"unit": "km"})
+    assert response.status_code == 422
