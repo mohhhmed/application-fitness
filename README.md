@@ -9,7 +9,7 @@ Monorepo de Application Fitness :ChironTack
 | [`mobile/`](mobile/) | Application mobile (sportif) | React Native + Expo | sur ton téléphone via **Expo Go** |
 
 Tout tourne dans **Docker** : tout le monde a les mêmes versions, sans installer Python ni Node sur sa machine.
-La base de données (MongoDB) sera ajoutée plus tard.
+La base de données est **MongoDB Atlas** (en ligne) : rien à installer, il faut juste la connection string (voir « Configurer MongoDB » plus bas).
 
 ---
 
@@ -58,6 +58,36 @@ expo.dev → ton avatar → *Account settings* → *Access tokens* → *Create t
 ```
 EXPO_TOKEN=ton_jeton      # secret : ne le partage jamais, .env n'est pas commité
 ```
+
+### Configurer MongoDB (Atlas)
+
+Le backend se connecte à un cluster **MongoDB Atlas** partagé. Deux options :
+
+**Option A — cluster partagé du projet** (recommandé) : demande la connection string `MONGODB_URI` au responsable du projet, ainsi que ton IP à ajouter dans *Network Access*.
+
+**Option B — ton propre cluster gratuit** (M0) :
+1. Crée un compte sur https://cloud.mongodb.com et un cluster **M0** (gratuit)
+2. *Security → Database Access → Add New Database User* : crée un utilisateur (login + mot de passe)
+3. *Security → Network Access → Add IP Address* : ajoute ton IP actuelle (`curl ifconfig.me`) ou `0.0.0.0/0` en dev
+4. *Database → Connect → Drivers → Python* : copie la connection string
+
+Puis dans `.env` :
+
+```
+MONGODB_URI=mongodb+srv://<user>:<password>@cluster0.xxxxx.mongodb.net/
+MONGODB_DB_NAME=fitness
+JWT_SECRET=genere-le          # openssl rand -hex 32
+```
+
+> `JWT_SECRET` signe les jetons de session : n'importe quelle chaîne aléatoire longue suffit en dev.
+
+Pour remplir la base avec des comptes de test (1 admin + 3 sportifs, voir `backend/scripts/seed_users.py`) :
+
+```bash
+docker compose exec backend python -m scripts.seed_users
+```
+
+Une **collection Postman** prête à l'emploi (routes auth/users/admin, tokens automatiques) se trouve dans `postman/` : importe les deux fichiers JSON dans Postman.
 
 Démarre Docker Desktop, puis :
 
@@ -121,6 +151,7 @@ Après un `git pull` qui modifie des dépendances (`package.json`, `requirements
 | Le QR code ne se scanne pas | Utilise l'image `mobile/qr-code.png`, ou tape l'adresse `exp://<HOST_IP>:8081` dans Safari (iPhone) ou dans Expo Go → « Enter URL manually » (Android). |
 | Le téléphone n'arrive pas à se connecter (QR scanné mais chargement infini) | Vérifie `HOST_IP` dans `.env` et le même Wi-Fi. Sous Windows, autorise Docker dans le pare-feu (réseau **privé**). Les Wi-Fi d'école/entreprise bloquent souvent les échanges entre appareils : utilise alors le **partage de connexion** de ton téléphone. |
 | L'app mobile affiche « API : injoignable » | Même cause : `HOST_IP` ou pare-feu (port 8000). |
+| Le backend plante avec `SSL handshake failed` / `TLSV1_ALERT_INTERNAL_ERROR` | Ton IP publique n'est pas (ou plus) dans *Atlas → Network Access* : ajoute l'IP donnée par `curl ifconfig.me`. Vérifie aussi qu'aucun VPN n'est actif et que le cluster n'est pas en pause (*Resume*). |
 | Expo Go dit « Project is incompatible with this version of Expo Go » | Mets à jour Expo Go depuis le store. Le projet est sur le **SDK 57** : ne pas passer à un SDK plus récent tant que l'Expo Go correspondant n'est pas disponible sur l'App Store **et** le Play Store. |
 | L'éditeur (VS Code) souligne les imports en rouge | Normal : les dépendances sont dans les conteneurs. Pour l'autocomplétion, tu peux faire `npm install` dans `admin/` ou `mobile/` en local (nécessite Node 22) — sans incidence sur Docker. |
 | Port déjà utilisé (8000, 5173 ou 8081) | Arrête l'autre programme qui l'utilise, ou `docker compose down` puis relance. |

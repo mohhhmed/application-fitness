@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 from app.config import settings
 from app.models import ExerciseLog, Objective, ObjectiveMetric, RecordedMetric, SportActivity, User
-from app.security import hash_password
+from app.core.security import hash_password
 
 CATALOG = ["Course à pied", "Musculation", "Natation", "Vélo", "Randonnée", "Yoga"]
 
@@ -33,7 +33,7 @@ async def seed() -> None:
             first_name="Admin",
             last_name="Chiron Track",
             email=settings.admin_email,
-            password_hash=hash_password(settings.admin_password),
+            hashed_password=hash_password(settings.admin_password),
             role="admin",
         ).insert()
 
@@ -44,7 +44,8 @@ async def seed() -> None:
         first_name="Léa",
         last_name="Martin",
         email=DEMO_EMAIL,
-        password_hash=hash_password(DEMO_PASSWORD),
+        hashed_password=hash_password(DEMO_PASSWORD),
+	role="sportif",
         birth_date=date(1997, 5, 14),
         sex="female",
         height=168,

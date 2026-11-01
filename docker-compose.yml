@@ -1,5 +1,5 @@
 # Environnement de développement de l'Application Fitness.
-# Lancement : docker compose up --build  
+# Lancement : docker compose up --build
 
 services:
   # Base de données. Les données sont gardées dans le volume "mongo-data"
@@ -34,10 +34,12 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+    env_file:
+      - .env
     environment:
       CORS_ORIGINS: http://localhost:5173,http://localhost:8081
-      MONGODB_URL: mongodb://mongo:27017
-      MONGODB_DB: fitness
+      MONGODB_URI: mongodb://mongo:27017
+      MONGODB_DB_NAME: fitness
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@chirontrack.fr}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
       WATCHFILES_FORCE_POLLING: "true"
@@ -45,7 +47,13 @@ services:
       mongo:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
+        ]
       interval: 10s
       timeout: 3s
       retries: 5

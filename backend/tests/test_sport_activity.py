@@ -5,6 +5,7 @@ import pytest
 from beanie import PydanticObjectId
 from fastapi.testclient import TestClient
 
+from app.core.deps import get_current_user
 from app.crud.sport_activity import (
     archive_personal_activity,
     create_personal_activity,
@@ -13,32 +14,64 @@ from app.crud.sport_activity import (
 )
 from app.main import app
 from app.models.sport_activity import SportActivity
+from app.models.user import User
 
 
-def test_list_activities_returns_catalogue() -> None:
+def make_user() -> User:
+    user = User.model_construct(
+        email="test@example.com",
+        hashed_password="test-hash",
+        role="sportif",
+        is_active=True,
+    )
+    user.id = PydanticObjectId()
+    return user
+
+
+def make_activity(
+    name: str,
+    user_id: PydanticObjectId | None = None,
+) -> SportActivity:
+    activity = SportActivity.model_construct(
+        name=name,
+        user_id=user_id,
+        is_archived=False,
+    )
+    activity.id = PydanticObjectId()
+    return activity
+
+
+def test_list_activities_returns_catalogue_and_personal_activities() -> None:
+    user = make_user()
     activities = [
-        SportActivity(
-            name="Course à pied",
-            user_id=None,
-            is_archived=False,
-        )
+        make_activity("Course à pied"),
+        make_activity("Natation", user.id),
     ]
 
-    with (
-        patch("app.main.init_db", new_callable=AsyncMock),
-        patch("app.main.seed_if_empty", new_callable=AsyncMock),
-        patch(
-            "app.api.sport_activity.list_available_activities",
-            new_callable=AsyncMock,
-            return_value=activities,
-        ),
-    ):
-        response = TestClient(app).get("/activities")
+    async def override_current_user() -> User:
+        return user
 
-    assert response.status_code == 200
-    assert len(response.json()) == 1
-    assert response.json()[0]["name"] == "Course à pied"
-    assert response.json()[0]["is_archived"] is False
+    app.dependency_overrides[get_current_user] = override_current_user
+
+    try:
+        with (
+            patch("app.main.init_db", new_callable=AsyncMock),
+            patch("app.main.seed_if_empty", new_callable=AsyncMock),
+            patch(
+                "app.api.sport_activity.list_available_activities",
+                new_callable=AsyncMock,
+                return_value=activities,
+            ) as mock_list,
+        ):
+            response = TestClient(app).get("/activities")
+
+        assert response.status_code == 200
+        assert len(response.json()) == 2
+        assert response.json()[0]["name"] == "Course à pied"
+        assert response.json()[1]["name"] == "Natation"
+        mock_list.assert_awaited_once_with(user_id=user.id)
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_normalize_activity_name() -> None:
@@ -48,7 +81,7 @@ def test_normalize_activity_name() -> None:
 def test_create_personal_activity_normalizes_name() -> None:
     user_id = PydanticObjectId()
 
-    async def run_test() -> SportActivity:
+    async def run_test() -> None:
         with (
             patch(
                 "app.crud.sport_activity.SportActivity.find",
@@ -60,23 +93,25 @@ def test_create_personal_activity_normalizes_name() -> None:
                 "app.crud.sport_activity.SportActivity.insert",
                 new_callable=AsyncMock,
             ),
+            patch(
+                "app.crud.sport_activity.SportActivity.__init__",
+                return_value=None,
+            ) as mock_init,
         ):
-            return await create_personal_activity("  Natation  ", user_id)
+            await create_personal_activity("  Natation  ", user_id)
 
-    activity = asyncio.run(run_test())
+        mock_init.assert_called_once_with(
+            name="Natation",
+            user_id=user_id,
+            is_archived=False,
+        )
 
-    assert activity.name == "Natation"
-    assert activity.user_id == user_id
-    assert activity.is_archived is False
+    asyncio.run(run_test())
 
 
 def test_create_personal_activity_rejects_duplicate() -> None:
     user_id = PydanticObjectId()
-    existing = SportActivity(
-        name="Natation",
-        user_id=user_id,
-        is_archived=False,
-    )
+    existing = make_activity("Natation", user_id)
 
     async def run_test() -> None:
         with patch(
@@ -93,12 +128,7 @@ def test_create_personal_activity_rejects_duplicate() -> None:
 
 def test_update_personal_activity_changes_name() -> None:
     user_id = PydanticObjectId()
-    activity = SportActivity(
-        name="Course",
-        user_id=user_id,
-        is_archived=False,
-    )
-    activity.id = PydanticObjectId()
+    activity = make_activity("Course", user_id)
 
     async def run_test() -> SportActivity | None:
         with (
@@ -130,12 +160,7 @@ def test_update_personal_activity_changes_name() -> None:
 
 def test_archive_personal_activity_keeps_activity_record() -> None:
     user_id = PydanticObjectId()
-    activity = SportActivity(
-        name="Vélo",
-        user_id=user_id,
-        is_archived=False,
-    )
-    activity.id = PydanticObjectId()
+    activity = make_activity("Vélo", user_id)
 
     async def run_test() -> SportActivity | None:
         with (
@@ -157,38 +182,6 @@ def test_archive_personal_activity_keeps_activity_record() -> None:
     assert archived.is_archived is True
 
 
-
-def test_create_activity_requires_authentication_integration() -> None:
-    with (
-        patch("app.main.init_db", new_callable=AsyncMock),
-        patch("app.main.seed_if_empty", new_callable=AsyncMock),
-    ):
-        response = TestClient(app).post(
-            "/activities",
-            json={"name": "Natación"},
-        )
-
-    assert response.status_code == 501
-    assert "authentification" in response.json()["detail"]
-
-
-def test_update_activity_requires_authentication_integration() -> None:
-    activity_id = str(PydanticObjectId())
-
-    with (
-        patch("app.main.init_db", new_callable=AsyncMock),
-        patch("app.main.seed_if_empty", new_callable=AsyncMock),
-    ):
-        response = TestClient(app).put(
-            f"/activities/{activity_id}",
-            json={"name": "Course rapide"},
-        )
-
-    assert response.status_code == 501
-    assert "authentification" in response.json()["detail"]
-
-
-
 def test_update_personal_activity_returns_none_when_not_owned() -> None:
     user_id = PydanticObjectId()
     activity_id = PydanticObjectId()
@@ -200,13 +193,10 @@ def test_update_personal_activity_returns_none_when_not_owned() -> None:
             return_value=None,
         ):
             return await update_personal_activity(
-                activity_id,
-                user_id,
-                "Course rapide",
+                activity_id, user_id, "Course rapide"
             )
 
-    result = asyncio.run(run_test())
-    assert result is None
+    assert asyncio.run(run_test()) is None
 
 
 def test_archive_personal_activity_returns_none_when_not_owned() -> None:
@@ -221,9 +211,7 @@ def test_archive_personal_activity_returns_none_when_not_owned() -> None:
         ):
             return await archive_personal_activity(activity_id, user_id)
 
-    result = asyncio.run(run_test())
-    assert result is None
-
+    assert asyncio.run(run_test()) is None
 
 
 def test_create_personal_activity_rejects_blank_name() -> None:
@@ -238,20 +226,8 @@ def test_create_personal_activity_rejects_blank_name() -> None:
 
 def test_update_personal_activity_rejects_duplicate_name() -> None:
     user_id = PydanticObjectId()
-
-    activity = SportActivity(
-        name="Course",
-        user_id=user_id,
-        is_archived=False,
-    )
-    activity.id = PydanticObjectId()
-
-    duplicate = SportActivity(
-        name="Natation",
-        user_id=user_id,
-        is_archived=False,
-    )
-    duplicate.id = PydanticObjectId()
+    activity = make_activity("Course", user_id)
+    duplicate = make_activity("Natation", user_id)
 
     async def run_test() -> None:
         with (
@@ -277,3 +253,122 @@ def test_update_personal_activity_rejects_duplicate_name() -> None:
                 )
 
     asyncio.run(run_test())
+
+
+@pytest.mark.parametrize(
+    ("method", "url", "payload"),
+    [
+        ("get", "/activities", None),
+        ("post", "/activities", {"name": "Natation"}),
+        (
+            "put",
+            f"/activities/{PydanticObjectId()}",
+            {"name": "Course rapide"},
+        ),
+        ("delete", f"/activities/{PydanticObjectId()}", None),
+    ],
+)
+def test_activity_routes_require_authentication(
+    method: str,
+    url: str,
+    payload: dict | None,
+) -> None:
+    with (
+        patch("app.main.init_db", new_callable=AsyncMock),
+        patch("app.main.seed_if_empty", new_callable=AsyncMock),
+    ):
+        with TestClient(app) as client:
+            response = client.request(method, url, json=payload)
+
+    assert response.status_code == 401
+
+
+def test_create_activity_uses_authenticated_user() -> None:
+    user = make_user()
+    activity = make_activity("Natation", user.id)
+
+    async def override_current_user() -> User:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_current_user
+
+    try:
+        with (
+            patch("app.main.init_db", new_callable=AsyncMock),
+            patch("app.main.seed_if_empty", new_callable=AsyncMock),
+            patch(
+                "app.api.sport_activity.create_personal_activity",
+                new_callable=AsyncMock,
+                return_value=activity,
+            ) as mock_create,
+        ):
+            with TestClient(app) as client:
+                response = client.post(
+                    "/activities",
+                    json={"name": "Natation"},
+                )
+
+        assert response.status_code == 201
+        mock_create.assert_awaited_once_with(
+            name="Natation",
+            user_id=user.id,
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_update_activity_returns_404_when_not_owned() -> None:
+    user = make_user()
+
+    async def override_current_user() -> User:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_current_user
+
+    try:
+        with (
+            patch("app.main.init_db", new_callable=AsyncMock),
+            patch("app.main.seed_if_empty", new_callable=AsyncMock),
+            patch(
+                "app.api.sport_activity.update_personal_activity",
+                new_callable=AsyncMock,
+                return_value=None,
+            ),
+        ):
+            with TestClient(app) as client:
+                response = client.put(
+                    f"/activities/{PydanticObjectId()}",
+                    json={"name": "Course rapide"},
+                )
+
+        assert response.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_delete_activity_returns_404_when_not_owned() -> None:
+    user = make_user()
+
+    async def override_current_user() -> User:
+        return user
+
+    app.dependency_overrides[get_current_user] = override_current_user
+
+    try:
+        with (
+            patch("app.main.init_db", new_callable=AsyncMock),
+            patch("app.main.seed_if_empty", new_callable=AsyncMock),
+            patch(
+                "app.api.sport_activity.archive_personal_activity",
+                new_callable=AsyncMock,
+                return_value=None,
+            ),
+        ):
+            with TestClient(app) as client:
+                response = client.delete(
+                    f"/activities/{PydanticObjectId()}"
+                )
+
+        assert response.status_code == 404
+    finally:
+        app.dependency_overrides.clear()
