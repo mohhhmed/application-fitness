@@ -6,7 +6,7 @@ Monorepo de Application Fitness :ChironTack
 |---|---|---|---|
 | [`backend/`](backend/) | API | FastAPI (Python 3.13) | http://localhost:8000 — doc : http://localhost:8000/docs |
 | [`admin/`](admin/) | Tableau de bord administrateur | React + Vite + TypeScript | http://localhost:5173 |
-| [`mobile/`](mobile/) | Application mobile (sportif) | React Native + Expo | sur ton téléphone via **Expo Go** |
+| [`mobile/`](mobile/) | Application mobile (sportif) | React Native + Expo (**SDK 57**, Expo Router) | sur ton téléphone via **Expo Go** |
 
 Tout tourne dans **Docker** : tout le monde a les mêmes versions, sans installer Python ni Node sur sa machine.
 La base de données est **MongoDB Atlas** (en ligne) : rien à installer, il faut juste la connection string (voir « Configurer MongoDB » plus bas).
@@ -152,7 +152,7 @@ Après un `git pull` qui modifie des dépendances (`package.json`, `requirements
 | Le téléphone n'arrive pas à se connecter (QR scanné mais chargement infini) | Vérifie `HOST_IP` dans `.env` et le même Wi-Fi. Sous Windows, autorise Docker dans le pare-feu (réseau **privé**). Les Wi-Fi d'école/entreprise bloquent souvent les échanges entre appareils : utilise alors le **partage de connexion** de ton téléphone. |
 | L'app mobile affiche « API : injoignable » | Même cause : `HOST_IP` ou pare-feu (port 8000). |
 | Le backend plante avec `SSL handshake failed` / `TLSV1_ALERT_INTERNAL_ERROR` | Ton IP publique n'est pas (ou plus) dans *Atlas → Network Access* : ajoute l'IP donnée par `curl ifconfig.me`. Vérifie aussi qu'aucun VPN n'est actif et que le cluster n'est pas en pause (*Resume*). |
-| Expo Go dit « Project is incompatible with this version of Expo Go » | Mets à jour Expo Go depuis le store. Le projet est sur le **SDK 57** : ne pas passer à un SDK plus récent tant que l'Expo Go correspondant n'est pas disponible sur l'App Store **et** le Play Store. |
+| Expo Go dit « Project is incompatible with this version of Expo Go » | Le projet est sur le **SDK 57** (la version d'Expo Go disponible sur les stores) : mets à jour Expo Go depuis le store. Si le projet change de SDK (`npx expo install expo@^XX --fix`), tout le monde doit mettre à jour Expo Go en conséquence. |
 | L'éditeur (VS Code) souligne les imports en rouge | Normal : les dépendances sont dans les conteneurs. Pour l'autocomplétion, tu peux faire `npm install` dans `admin/` ou `mobile/` en local (nécessite Node 22) — sans incidence sur Docker. |
 | Port déjà utilisé (8000, 5173 ou 8081) | Arrête l'autre programme qui l'utilise, ou `docker compose down` puis relance. |
 

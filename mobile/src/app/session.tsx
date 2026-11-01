@@ -8,9 +8,9 @@ export default function SessionPage() {
   const log = JSON.parse(params.log);
 
   const nav = (name: string, logArg?: any) => {
-    if (name === 'journal') router.replace('/');
+    if (name === 'journal') router.replace('/journal');
     else if (name === 'new') router.push({ pathname: '/new-session', params: { log: JSON.stringify(logArg) } });
-    else router.replace('/');
+    else router.replace('/journal');
   };
   return <Session log={log} nav={nav} />;
 }

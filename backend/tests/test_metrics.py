@@ -216,17 +216,15 @@ def test_duration_unit_must_be_a_time_unit(client: TestClient) -> None:
 # Enregistrement d'une séance : métriques contrôlées par le catalogue
 # ---------------------------------------------------------------------------
 
-COURSE = "64f000000000000000000001"  # activité de test de la carte 7
-
 
 def post_log(client: TestClient, metrics: list[dict]):
     body = {
         "date": "2026-10-01T08:00:00Z",
         "difficulty": 2,
-        "activity_id": COURSE,
+        "activity_id": activity_id(client, "Course à pied"),
         "metrics": metrics,
     }
-    return client.post("/exercise-logs", json=body, headers={"X-User-Id": "test-b9"})
+    return client.post("/exercise-logs", json=body)
 
 
 def test_session_with_valid_metrics_is_saved(client: TestClient) -> None:

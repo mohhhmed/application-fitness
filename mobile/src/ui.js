@@ -12,7 +12,7 @@ export const C = {
   soft: '#EAEAE9',
   off: '#E6E7E5',
 };
-export const ICON = { 'Course à pied': 'run', Musculation: 'dumbbell', Natation: 'swim' };
+export const ICON = { 'Course à pied': 'run', Musculation: 'dumbbell', Natation: 'swim', Vélo: 'bike', Randonnée: 'hiking', Yoga: 'yoga' };
 
 export const Screen = ({ children }) => (
   <SafeAreaView style={{ flex: 1, backgroundColor: C.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 }}>
@@ -22,7 +22,7 @@ export const Screen = ({ children }) => (
 
 export const IconBox = ({ name, size = 44 }) => (
   <View style={[s.iconBox, { width: size, height: size }]}>
-    <Icon name={name} size={size * 0.5} color={C.ink} />
+    <Icon name={name ?? 'heart-pulse'} size={size * 0.5} color={C.ink} />
   </View>
 );
 

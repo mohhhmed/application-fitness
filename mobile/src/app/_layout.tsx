@@ -1,12 +1,13 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 
-// Mise en page racine : chaque fichier de src/app/ devient un écran de cette pile.
+import { AuthProvider } from '../lib/auth';
+
 export default function RootLayout() {
   return (
-    <>
-      <Stack screenOptions={{ headerShown: false }} />
+    <AuthProvider>
       <StatusBar style="auto" />
-    </>
+      <Stack screenOptions={{ headerShown: false }} />
+    </AuthProvider>
   );
 }

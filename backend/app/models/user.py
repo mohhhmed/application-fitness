@@ -17,6 +17,7 @@ class User(Document):
     last_name: str | None = None
     email: Indexed(EmailStr, unique=True)
     hashed_password: str
+    health_data_consent: bool = False
     role: Role = Role.SPORTIF
     is_active: bool = True
 

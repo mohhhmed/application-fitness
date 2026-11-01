@@ -54,7 +54,12 @@ async def register(body: RegisterRequest) -> User:
             status_code=status.HTTP_409_CONFLICT,
             detail="Un compte existe déjà avec cet email",
         )
-    user = User(email=body.email, hashed_password=hash_password(body.password))
+    user = User(
+        email=body.email,
+        first_name=body.first_name,
+        hashed_password=hash_password(body.password),
+        health_data_consent=body.health_data_consent,
+    )
     await user.insert()
     return user
 

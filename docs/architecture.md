@@ -63,7 +63,7 @@ Autres fichiers de `backend/app/` :
 | `main.py` | Crée l'application, déclare les gestionnaires d'erreurs, branche les fichiers de routes |
 | `config.py` | Lit les variables d'environnement |
 | `database.py` | Connexion à MongoDB, initialisation de Beanie |
-| `security.py` | `hash_password()` et `verify_password()` pour les mots de passe |
+| `core/security.py` | `hash_password()`, `verify_password()` et les jetons JWT |
 | `seed.py` | Données de départ |
 
 Pour l'instant, seule la route `/health` existe. La marche à suivre pour en ajouter une est détaillée dans [PRISE-EN-MAIN.md](../PRISE-EN-MAIN.md), section 4.1.
@@ -151,5 +151,5 @@ On garde le format standard de FastAPI, sans enveloppe supplémentaire.
 
 ### Sécurité déjà prévue
 
-- Les mots de passe ne sont jamais stockés, seulement leur empreinte (`users.password_hash`, calculée par `app/security.py`).
+- Les mots de passe ne sont jamais stockés, seulement leur empreinte (`users.hashed_password`, calculée par `app/core/security.py`).
 - Le rôle de chaque compte est stocké dans `users.role` (`athlete` ou `admin`). Les routes d'administration devront le vérifier.

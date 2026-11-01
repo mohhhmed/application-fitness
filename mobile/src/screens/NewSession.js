@@ -1,21 +1,28 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { ACTIVITIES, actOf, createLog, updateLog } from '../api';
 import { RESSENTI, dateText, inputValue, metric, parseDay, toNum } from '../utils';
 import { Button, C, Chip, Field, Header, Screen } from '../ui';
+import { getTrackedMetrics } from '../services/metrics';
 
-// Métriques proposées par activité : elles doivent exister dans le catalogue (GET /api/metrics, carte B9)
+// Métriques proposées par défaut, si l'utilisateur n'a pas encore choisi ses métriques suivies (carte B9).
+// Elles doivent exister dans le catalogue (GET /metrics).
 const METRICS = {
   'Course à pied': [{ name: 'Distance', unit: 'km', full: true }, { name: 'Allure', unit: 'min/km' }, { name: 'FC moyenne', unit: 'bpm' }],
   Musculation: [{ name: 'Charge', unit: 'kg' }, { name: 'Répétitions', unit: 'reps' }],
   Natation: [{ name: 'Distance natation', unit: 'm', full: true }],
 };
-const blank = (a) => METRICS[a.name].map((f) => ({ ...f, value: '' }));
+// Champs du formulaire : les métriques suivies pour l'activité (GET /activities/{id}/metrics), sinon celles par défaut.
+// La durée a son propre champ.
+const defaults = (a, tracked) =>
+  tracked?.length ? tracked.filter((m) => m.name !== 'Durée').map((m) => ({ name: m.name, unit: m.unit })) : METRICS[a.name] ?? [];
+const blank = (a, tracked) => defaults(a, tracked).map((f) => ({ ...f, value: '' }));
 
 // Séance existante -> champs du formulaire (modification)
-const fromLog = (log) => {
-  const known = blank(actOf(log)).map((f) => {
+const fromLog = (log, tracked) => {
+  const known = blank(actOf(log), tracked).map((f) => {
     const m = metric(log, f.name);
     return m ? { ...f, value: inputValue(m) } : f;
   });
@@ -42,6 +49,19 @@ export default function NewSession({ log, nav }) {
     setAct(a);
     setFields(blank(a));
   };
+
+  // À l'ouverture, au changement d'activité et au retour de l'écran « métriques suivies »
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      getTrackedMetrics(act._id)
+        .then((tracked) => alive && setFields(log && act._id === log.activity_id ? fromLog(log, tracked) : blank(act, tracked)))
+        .catch(() => {}); // sans réponse, on garde les champs par défaut
+      return () => {
+        alive = false;
+      };
+    }, [act, log])
+  );
 
   // RG2 : date future refusée (le serveur la refuse aussi)
   const day = parseDay(dateTxt);
@@ -109,6 +129,9 @@ export default function NewSession({ log, nav }) {
           <View style={st.metricsHead}>
             <Text style={st.caps}>MÉTRIQUES</Text>
             <Text style={st.hint}>Aucun objectif actif : saisie libre</Text>
+          </View>
+          <View style={st.chips}>
+            <Chip small label="Choisir les métriques suivies" onPress={() => nav('metrics', act)} />
           </View>
           <View style={st.row}>
             {fields.map((f, i) => (
