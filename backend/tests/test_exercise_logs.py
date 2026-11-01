@@ -4,7 +4,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import ACTIVITY_IDS, LOGS, app
+from app.api.exercise_logs import ACTIVITY_IDS, LOGS
+from app.main import app
 
 client = TestClient(app)
 ME, OTHER = {"X-User-Id": "u1"}, {"X-User-Id": "u2"}
