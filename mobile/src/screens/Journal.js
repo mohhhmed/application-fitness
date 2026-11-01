@@ -1,21 +1,21 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { ACTIVITIES, actOf, history } from '../api';
+import { actOf, history, loadActivities } from '../api';
 import { RESSENTI, dayLabel, metric, monthLabel, num, summary } from '../utils';
 import { C, Chip, ICON, IconBox, Screen } from '../ui';
 
 const TABS = [['Accueil', 'home-outline'], ['Journal', 'format-list-bulleted'], null, ['Objectifs', 'bullseye'], ['Profil', 'account-outline']];
 
-function TabBar({ onAdd }) {
+function TabBar({ onAdd, onProfile }) {
   return (
     <View style={st.tabs}>
       {TABS.map((t) =>
         t ? (
-          <View key={t[0]} style={st.tab}>
+          <Pressable key={t[0]} style={st.tab} onPress={t[0] === 'Profil' ? onProfile : undefined}>
             <Icon name={t[1]} size={26} color={t[0] === 'Journal' ? C.ink : C.mute} />
             <Text style={[st.tabTxt, t[0] === 'Journal' && { color: C.ink, fontWeight: '700' }]}>{t[0]}</Text>
-          </View>
+          </Pressable>
         ) : (
           <Pressable key="add" style={st.add} onPress={onAdd}>
             <Icon name="plus" size={30} color={C.ink} />
@@ -27,18 +27,27 @@ function TabBar({ onAdd }) {
 }
 
 export default function Journal({ nav }) {
+  const [activities, setActivities] = useState([]);
   const [filter, setFilter] = useState(null); // null = Toutes, sinon une activité
   const [logs, setLogs] = useState(null);
   const [err, setErr] = useState('');
 
-  // Historique du plus récent au plus ancien (l'API trie par activité ; « Toutes » fusionne les trois)
+  // Activités de l'utilisateur (catalogue + personnelles), puis historique du plus récent au plus ancien (trié par l'API)
   useEffect(() => {
-    setLogs(null);
-    setErr('');
-    Promise.all((filter ? [filter] : ACTIVITIES).map((a) => history(a._id)))
-      .then((r) => setLogs(r.flat().sort((a, b) => new Date(b.date) - new Date(a.date))))
+    loadActivities()
+      .then((list) => {
+        setActivities(list);
+        return history(filter?._id);
+      })
+      .then(setLogs)
       .catch((e) => setErr(e.message));
   }, [filter]);
+
+  const choose = (a) => {
+    setLogs(null); // affiche le chargement pendant la nouvelle requête
+    setErr('');
+    setFilter(a);
+  };
 
   const now = new Date();
   const month = (logs || []).filter((l) => {
@@ -69,8 +78,8 @@ export default function Journal({ nav }) {
 
       <View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
-          {[null, ...ACTIVITIES].map((a) => (
-            <Chip key={a?._id ?? 'all'} label={a ? a.name.split(' ')[0] : 'Toutes'} on={a === filter} onPress={() => setFilter(a)} />
+          {[null, ...activities].map((a) => (
+            <Chip key={a?._id ?? 'all'} label={a ? a.name.split(' ')[0] : 'Toutes'} on={a === filter} onPress={() => choose(a)} />
           ))}
         </ScrollView>
       </View>
@@ -111,7 +120,7 @@ export default function Journal({ nav }) {
         ))}
       </ScrollView>
 
-      <TabBar onAdd={() => nav('new')} />
+      <TabBar onAdd={() => nav('new')} onProfile={() => nav('profile')} />
     </Screen>
   );
 }

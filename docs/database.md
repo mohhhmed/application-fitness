@@ -113,7 +113,7 @@ classDiagram
 |---|---|---|
 | `first_name`, `last_name` | texte | |
 | `email` | e-mail | **unique** (index) |
-| `password_hash` | texte | Empreinte du mot de passe, **jamais le mot de passe lui-même**. Créer avec `hash_password()`, vérifier avec `verify_password()` (`app/security.py`) |
+| `hashed_password` | texte | Empreinte du mot de passe, **jamais le mot de passe lui-même**. Créer avec `hash_password()`, vérifier avec `verify_password()` (`app/core/security.py`) |
 | `role` | `"athlete"` ou `"admin"` | `"athlete"` par défaut |
 | `is_active` | booléen | `false` = compte désactivé par un admin |
 | `birth_date` | date, facultatif | l'âge se calcule à partir de cette date |

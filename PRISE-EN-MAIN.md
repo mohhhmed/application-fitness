@@ -131,7 +131,7 @@ application-fitness/
 │       ├── main.py         création de l'application, branchement des routes
 │       ├── config.py       variables d'environnement
 │       ├── database.py     connexion à MongoDB
-│       ├── security.py     empreinte des mots de passe
+│       ├── core/           security.py (mots de passe, JWT) et deps.py (utilisateur connecté, rôle admin)
 │       └── seed.py         données de départ
 ├── admin/                  site d'administration (React)
 │   └── src/
@@ -167,7 +167,7 @@ Pourquoi séparer ainsi ? Chaque fichier n'a qu'un rôle, ce qui permet de savoi
 | Les 4 collections (`users`, `sport_activities`, `exercise_logs`, `objectives`) | Créées, avec des données de départ. Détail dans [docs/database.md](docs/database.md) |
 | Règles RG2 (séance pas dans le futur) et RG3 (fin d'objectif après le début) | Vérifiées par les modèles |
 | Route `/health` | Fonctionne, appelée par l'admin et le mobile |
-| Fonctions `hash_password()` et `verify_password()` | Prêtes dans `backend/app/security.py`, pour l'authentification |
+| Fonctions `hash_password()` et `verify_password()` | Dans `backend/app/core/security.py` (avec les jetons JWT) |
 | Client HTTP des deux fronts (`services/api.ts`) | Prêt, avec l'envoi du jeton de session prévu |
 | Routage des fronts | React Router (admin) et Expo Router (mobile), avec une page d'accueil chacun |
 
@@ -183,7 +183,7 @@ Chaque fonctionnalité a ses propres fichiers dans chaque couche du backend. Le 
 
 | Fonctionnalité | Fichiers backend | Écrans mobile (maquettes Figma) | Pages admin |
 |---|---|---|---|
-| Authentification, compte, profil sportif | `user` (ou `auth` pour la connexion), et `security.py` déjà prêt | 01 Bienvenue, 02 Inscription, 03 Connexion, 04 Mot de passe oublié, 05 Profil sportif, 19 Profil et compte | |
+| Authentification, compte, profil sportif | `user` (ou `auth` pour la connexion), et `core/security.py` | 01 Bienvenue, 02 Inscription, 03 Connexion, 04 Mot de passe oublié, 05 Profil sportif, 19 Profil et compte | |
 | Activités | `sport_activity` | 06 Choix des activités, 12 Mes activités, 13 Créer une activité, 14 Détail d'une activité | 23 Catalogue |
 | Séances | `exercise_log` | 07 Tableau de bord, 08 et 09 Nouvelle séance, 10 Journal, 11 Détail d'une séance | |
 | Objectifs | `objective` | 15 Mes objectifs, 16 Nouvel objectif, 17 Détail d'un objectif, 18 Objectif en retard | |

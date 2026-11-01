@@ -2,11 +2,25 @@
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 
-// Jeton de session : sera renseigné par la partie authentification (setToken après la connexion).
+// Jeton de session : renseigné par lib/auth.tsx (setToken après la connexion).
 let token: string | null = null;
 
 export function setToken(newToken: string | null) {
   token = newToken;
+}
+
+// Appelé quand l'API répond 401 (jeton expiré) : renvoie un nouveau jeton, ou null si la session est finie.
+let refresher: (() => Promise<string | null>) | null = null;
+let pendingRefresh: Promise<string | null> | null = null;
+
+export function setTokenRefresher(newRefresher: (() => Promise<string | null>) | null) {
+  refresher = newRefresher;
+}
+
+// Plusieurs requêtes peuvent échouer en même temps : un seul renouvellement pour toutes.
+function refreshToken(): Promise<string | null> {
+  pendingRefresh ??= refresher!().finally(() => (pendingRefresh = null));
+  return pendingRefresh;
 }
 
 // Erreur renvoyée par l'API : `message` contient le "detail" envoyé par FastAPI.
@@ -19,16 +33,22 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+export async function api<T>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
   const headers = new Headers(options.headers);
   headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
   const response = await fetch(`${API_URL}${path}`, { ...options, headers });
+  if (response.status === 401 && token && retry && refresher) {
+    // Jeton expiré : on le renouvelle une fois, puis on rejoue la requête
+    if (await refreshToken()) return api<T>(path, options, false);
+  }
   const body = response.status === 204 ? null : await response.json().catch(() => null);
 
   if (!response.ok) {
-    const detail = typeof body?.detail === 'string' ? body.detail : 'Erreur inattendue';
+    // FastAPI renvoie un texte, ou une liste d'erreurs de validation (422)
+    const first = Array.isArray(body?.detail) ? body.detail[0]?.msg : body?.detail;
+    const detail = typeof first === 'string' ? first.replace('Value error, ', '') : 'Erreur inattendue';
     throw new ApiError(response.status, detail);
   }
   return body as T;
