@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 
 import pytest
 from beanie import PydanticObjectId
-from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from pymongo import AsyncMongoClient
 
@@ -15,8 +14,6 @@ from app.core.deps import get_current_user
 from app.main import app
 from app.models import ExerciseLog, Metric, RecordedMetric, SportActivity
 from app.models.user import Role, User
-from app.schemas.metric import MetricValueIn
-from app.services.metric import parse_value, to_recorded_metrics
 
 
 @pytest.fixture(scope="module")
@@ -100,76 +97,6 @@ def test_choose_unknown_metric_or_activity(client: TestClient) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Valeurs saisies dans une séance
-# ---------------------------------------------------------------------------
-
-# (nom, unité, format) : les Metric sont créées dans les tests, une fois la base connectée
-DISTANCE = ("Distance", "km", "number")
-REPS = ("Répétitions", "reps", "integer")
-DURATION = ("Durée", "min", "duration")
-PACE = ("Allure", "min/km", "pace")
-
-
-@pytest.mark.parametrize(
-    ("metric", "raw", "expected"),
-    [
-        (DISTANCE, 8.2, 8.2),
-        (DISTANCE, "8,2", 8.2),
-        (REPS, "12", 12),
-        (DURATION, "1:05:30", 65.5),
-        (DURATION, "42:00", 42),
-        (PACE, "5:30", 5.5),
-    ],
-)
-def test_valid_values(client: TestClient, metric: tuple[str, str, str], raw, expected: float) -> None:
-    name, unit, kind = metric
-    assert parse_value(Metric(name=name, unit=unit, kind=kind), raw) == pytest.approx(expected)
-
-
-@pytest.mark.parametrize(
-    ("metric", "raw"),
-    [
-        (DISTANCE, -3),
-        (DISTANCE, 0),
-        (DISTANCE, "abc"),
-        (DISTANCE, "nan"),
-        (REPS, 2.5),
-        (DURATION, "42"),
-        (DURATION, "0:75"),
-        (DURATION, "0:00"),
-        (PACE, "5h30"),
-        (PACE, "5:60"),
-    ],
-)
-def test_invalid_values_are_refused(client: TestClient, metric: tuple[str, str, str], raw) -> None:
-    name, unit, kind = metric
-    with pytest.raises(HTTPException) as error:
-        parse_value(Metric(name=name, unit=unit, kind=kind), raw)
-    assert error.value.status_code == 422
-    assert name in error.value.detail
-
-
-def test_values_take_name_and_unit_from_catalog(client: TestClient) -> None:
-    values = [
-        MetricValueIn(metric_id=metric_id(client, "Distance"), value="10,5"),
-        MetricValueIn(metric_id=metric_id(client, "Allure"), value="5:15"),
-    ]
-    recorded = run(client, to_recorded_metrics, values)
-    assert [(m.name, m.value, m.unit) for m in recorded] == [("Distance", 10.5, "km"), ("Allure", 5.25, "min/km")]
-
-    # Sans objectif actif, aucune métrique n'est obligatoire (RG5, B21)
-    assert run(client, to_recorded_metrics, []) == []
-
-
-def test_same_metric_twice_is_refused(client: TestClient) -> None:
-    distance = metric_id(client, "Distance")
-    values = [MetricValueIn(metric_id=distance, value=5), MetricValueIn(metric_id=distance, value=6)]
-    with pytest.raises(HTTPException) as error:
-        run(client, to_recorded_metrics, values)
-    assert error.value.status_code == 422
-
-
-# ---------------------------------------------------------------------------
 # RG9 : l'unité ne change plus une fois des valeurs saisies
 # ---------------------------------------------------------------------------
 
@@ -230,6 +157,8 @@ def post_log(client: TestClient, metrics: list[dict]):
 def test_session_with_valid_metrics_is_saved(client: TestClient) -> None:
     metrics = [{"name": "Distance", "value": 8.2, "unit": "km"}, {"name": "Durée", "value": 42, "unit": "min"}]
     assert post_log(client, metrics).status_code == 201
+    assert post_log(client, [{"name": "Allure", "value": 5.5, "unit": "min/km"}]).status_code == 201
+    assert post_log(client, [{"name": "Durée", "value": 1440, "unit": "min"}]).status_code == 201  # 24 h pile
     assert post_log(client, []).status_code == 201  # sans objectif actif, saisie libre (RG5, B21)
 
 
@@ -246,6 +175,9 @@ def test_session_with_wrong_unit_is_refused(client: TestClient) -> None:
         {"name": "Distance", "value": 0, "unit": "km"},
         {"name": "Répétitions", "value": 2.5, "unit": "reps"},
         {"name": "Vitesse du vent", "value": 3, "unit": "km/h"},
+        {"name": "Durée", "value": 1500, "unit": "min"},  # plus de 24 h
+        {"name": "Allure", "value": 0.01, "unit": "min/km"},
+        {"name": "Allure", "value": 100, "unit": "min/km"},
     ],
 )
 def test_session_with_invalid_metric_is_refused(client: TestClient, metric: dict) -> None:

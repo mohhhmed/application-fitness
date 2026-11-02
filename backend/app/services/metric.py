@@ -1,18 +1,18 @@
-import re
-
 from beanie import PydanticObjectId
 from fastapi import HTTPException
 
 from app.crud import metric as crud
 from app.models import Metric, RecordedMetric, SportActivity, TrackedMetrics
 from app.models.user import Role, User
-from app.schemas.metric import MetricCreate, MetricValueIn
+from app.schemas.metric import MetricCreate
 
 # Unités possibles d'une métrique de type « duration », en secondes
 DURATION_UNITS = {"s": 1, "min": 60, "h": 3600}
 
-_DURATION = re.compile(r"^(?:(\d+):)?([0-5]?\d):([0-5]\d)$")  # h:mm:ss ou mm:ss
-_PACE = re.compile(r"^(\d{1,2}):([0-5]\d)$")  # m:ss
+# Bornes plausibles (valeurs aberrantes refusées) : une séance dure au plus 24 h,
+# une allure se situe entre 0,5 et 60 minutes par unité de distance (ex. min/km)
+MAX_DURATION_SECONDS = 24 * 3600
+PACE_RANGE = (0.5, 60)
 
 
 # ---------------------------------------------------------------------------
@@ -116,33 +116,13 @@ async def set_tracked_metrics(
 # ---------------------------------------------------------------------------
 
 
-async def to_recorded_metrics(values: list[MetricValueIn]) -> list[RecordedMetric]:
-    """Contrôle les valeurs saisies dans une séance et les prépare pour ExerciseLog.metrics.
-
-    À appeler par services/exercise_log.py (carte 7) à la création et à la modification d'une séance.
-    Le nom et l'unité sont repris du catalogue : une séance ne peut donc pas utiliser une autre
-    unité que celle de la métrique (RG9). Sans objectif actif, la saisie reste libre (RG5, B21) :
-    aucune métrique n'est obligatoire, une liste vide est acceptée.
-    """
-    metric_ids = [value.metric_id for value in values]
-    if len(set(metric_ids)) != len(metric_ids):
-        raise HTTPException(status_code=422, detail="Une métrique ne peut être saisie qu'une fois par séance.")
-
-    metrics = {metric.id: metric for metric in await crud.get_many(metric_ids)}
-    recorded = []
-    for value in values:
-        metric = metrics.get(value.metric_id)
-        if not metric:
-            raise HTTPException(status_code=404, detail="Métrique introuvable.")
-        recorded.append(RecordedMetric(name=metric.name, value=parse_value(metric, value.value), unit=metric.unit))
-    return recorded
-
-
 async def check_recorded_metrics(recorded: list[RecordedMetric]) -> None:
     """Vérifie les métriques d'une séance reçues sous la forme { name, value, unit }.
 
     Chaque métrique doit exister dans le catalogue, avec la même unité (RG9), et sa valeur doit
-    être un nombre positif. Sans objectif actif, aucune métrique n'est obligatoire (RG5, B21).
+    être un nombre positif, plausible pour une durée ou une allure. Le format h:mm:ss ou m:ss est
+    saisi côté mobile, qui envoie un nombre (minutes décimales) : l'API ne reçoit que des nombres.
+    Sans objectif actif, aucune métrique n'est obligatoire (RG5, B21).
     """
     names = [item.name for item in recorded]
     if len(set(names)) != len(names):
@@ -162,36 +142,10 @@ async def check_recorded_metrics(recorded: list[RecordedMetric]) -> None:
             raise _invalid(metric, "la valeur doit être positive")
         if metric.kind == "integer" and not item.value.is_integer():
             raise _invalid(metric, "nombre entier attendu")
-
-
-def parse_value(metric: Metric, raw: float | str) -> float:
-    """Vérifie une valeur saisie et la renvoie en nombre, dans l'unité de la métrique.
-
-    Ex. Durée (min) : "1:05:30" -> 65.5. Allure (min/km) : "5:30" -> 5.5. Distance (km) : "8,2" -> 8.2.
-    """
-    if metric.kind == "duration":
-        match = _DURATION.match(str(raw).strip())
-        if not match:
-            raise _invalid(metric, "durée attendue au format h:mm:ss ou mm:ss, ex. 1:05:30")
-        hours, minutes, seconds = (int(part or 0) for part in match.groups())
-        value = (hours * 3600 + minutes * 60 + seconds) / DURATION_UNITS[metric.unit]
-    elif metric.kind == "pace":
-        match = _PACE.match(str(raw).strip())
-        if not match:
-            raise _invalid(metric, "allure attendue au format m:ss, ex. 5:30")
-        minutes, seconds = (int(part) for part in match.groups())
-        value = minutes + seconds / 60
-    else:
-        try:
-            value = float(str(raw).strip().replace(",", ".")) if isinstance(raw, str) else float(raw)
-        except ValueError:
-            raise _invalid(metric, "nombre attendu") from None
-        if metric.kind == "integer" and not value.is_integer():
-            raise _invalid(metric, "nombre entier attendu")
-
-    if not value > 0:  # refuse aussi NaN
-        raise _invalid(metric, "la valeur doit être positive")
-    return value
+        if metric.kind == "duration" and item.value * DURATION_UNITS[metric.unit] > MAX_DURATION_SECONDS:
+            raise _invalid(metric, "une durée ne peut pas dépasser 24 h")
+        if metric.kind == "pace" and not PACE_RANGE[0] <= item.value <= PACE_RANGE[1]:
+            raise _invalid(metric, "allure aberrante : entre 0,5 et 60 min par unité de distance attendue")
 
 
 def _invalid(metric: Metric, reason: str) -> HTTPException:

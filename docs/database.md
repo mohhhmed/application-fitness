@@ -311,7 +311,9 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
 **Avec le catalogue (B9)** : `services/metric.py`, à deux endroits.
 - `change_unit()` (route `PATCH /api/metrics/{id}`) : si une séance contient une métrique de ce nom, réponse 409 avec l'unité actuelle. Le catalogue est réservé aux administrateurs, une métrique personnelle à son créateur.
 - `create_metric()` (route `POST /api/metrics`) : un utilisateur crée sa propre métrique (nom, unité). 409 si le nom existe déjà, 422 si l'unité n'a pas de sens pour une durée ou une allure.
-- `check_recorded_metrics()` : appelée à la création et à la modification d'une séance (`api/exercise_logs.py`). Chaque métrique reçue sous la forme `{ name, value, unit }` doit exister dans le catalogue, avec la même unité (sinon 409) et une valeur positive (sinon 422). `to_recorded_metrics()` fait la même chose pour un client qui enverrait `{ metric_id, value }`.
+- `check_recorded_metrics()` : appelée à la création et à la modification d'une séance (`api/exercise_logs.py`). Chaque métrique reçue sous la forme `{ name, value, unit }` doit exister dans le catalogue, avec la même unité (sinon 409) et une valeur positive (sinon 422). Les durées de plus de 24 h et les allures hors de 0,5 à 60 min par unité de distance sont refusées (422).
+
+**Décision (issue #11)** : l'API ne reçoit que des nombres, `{ name, value, unit }`. Le format `h:mm:ss` ou `m:ss` est saisi et converti côté mobile (`utils.js`), donc le serveur ne lit pas de texte : l'ancien code de lecture de ces formats, jamais appelé, a été supprimé et remplacé par des bornes plausibles.
 
 **État** : fait.
 
