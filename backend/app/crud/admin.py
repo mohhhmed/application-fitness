@@ -237,7 +237,10 @@ async def list_audit_logs(
         filters["target_id"] = target_id
     if action is not None:
         filters["action"] = action
-    logs = await AdminAuditLog.find(filters).sort(-AdminAuditLog.created_at).skip(skip).limit(limit).to_list()
+    # Départage par _id (croissant dans le temps) : deux actions peuvent tomber sur la même milliseconde
+    logs = await (
+        AdminAuditLog.find(filters).sort(-AdminAuditLog.created_at, -AdminAuditLog.id).skip(skip).limit(limit).to_list()
+    )
     return AuditLogPage(
         items=[AuditLogOut(**log.model_dump()) for log in logs],
         total=await AdminAuditLog.find(filters).count(),
