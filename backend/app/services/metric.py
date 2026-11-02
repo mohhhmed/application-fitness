@@ -5,7 +5,8 @@ from fastapi import HTTPException
 
 from app.crud import metric as crud
 from app.models import Metric, RecordedMetric, SportActivity, TrackedMetrics
-from app.schemas.metric import MetricValueIn
+from app.models.user import Role, User
+from app.schemas.metric import MetricCreate, MetricValueIn
 
 # Unités possibles d'une métrique de type « duration », en secondes
 DURATION_UNITS = {"s": 1, "min": 60, "h": 3600}
@@ -19,8 +20,16 @@ _PACE = re.compile(r"^(\d{1,2}):([0-5]\d)$")  # m:ss
 # ---------------------------------------------------------------------------
 
 
-async def list_metrics() -> list[Metric]:
-    return await crud.list_all()
+async def list_metrics(user_id: PydanticObjectId) -> list[Metric]:
+    return await crud.list_for_user(user_id)
+
+
+async def create_metric(user_id: PydanticObjectId, data: MetricCreate) -> Metric:
+    """Crée une métrique personnelle. Son nom doit être libre, même parmi celles du catalogue."""
+    _check_unit(data.kind, data.unit)
+    if await crud.get_by_names([data.name]):
+        raise HTTPException(status_code=409, detail=f"La métrique « {data.name} » existe déjà.")
+    return await crud.save(Metric(name=data.name, unit=data.unit, kind=data.kind, user_id=user_id))
 
 
 async def get_metric(metric_id: PydanticObjectId) -> Metric:
@@ -30,9 +39,16 @@ async def get_metric(metric_id: PydanticObjectId) -> Metric:
     return metric
 
 
-async def change_unit(metric_id: PydanticObjectId, unit: str) -> Metric:
-    """RG9 : l'unité d'une métrique ne change plus une fois des valeurs saisies."""
+async def change_unit(user: User, metric_id: PydanticObjectId, unit: str) -> Metric:
+    """RG9 : l'unité d'une métrique ne change plus une fois des valeurs saisies.
+
+    Le catalogue est réservé aux administrateurs ; une métrique personnelle à son créateur.
+    """
     metric = await get_metric(metric_id)
+    if metric.user_id is None and user.role != Role.ADMIN:
+        raise HTTPException(status_code=403, detail="Accès réservé aux administrateurs")
+    if metric.user_id is not None and metric.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Métrique introuvable.")
     if unit == metric.unit:
         return metric
     _check_unit(metric.kind, unit)
@@ -85,7 +101,8 @@ async def set_tracked_metrics(
     """Remplace les métriques suivies pour cette activité. Une liste vide n'en suit aucune."""
     await _get_activity(user_id, activity_id)
     metric_ids = list(dict.fromkeys(metric_ids))  # sans doublon, en gardant l'ordre
-    if len(await crud.get_many(metric_ids)) != len(metric_ids):
+    metrics = await crud.get_many(metric_ids)
+    if len(metrics) != len(metric_ids) or any(metric.user_id not in (None, user_id) for metric in metrics):
         raise HTTPException(status_code=404, detail="Métrique introuvable.")
 
     tracked = await crud.get_tracked(user_id, activity_id) or TrackedMetrics(user_id=user_id, activity_id=activity_id)

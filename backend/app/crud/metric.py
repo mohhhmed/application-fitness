@@ -4,8 +4,9 @@ from beanie.operators import In
 from app.models import ExerciseLog, Metric, SportActivity, TrackedMetrics
 
 
-async def list_all() -> list[Metric]:
-    return await Metric.find_all().sort(+Metric.name).to_list()
+async def list_for_user(user_id: PydanticObjectId) -> list[Metric]:
+    """Le catalogue commun et les métriques personnelles de cet utilisateur."""
+    return await Metric.find({"$or": [{"user_id": None}, {"user_id": user_id}]}).sort(+Metric.name).to_list()
 
 
 async def get(metric_id: PydanticObjectId) -> Metric | None:

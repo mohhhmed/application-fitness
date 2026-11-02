@@ -271,3 +271,85 @@ def test_routes_require_login(client: TestClient) -> None:
     app.dependency_overrides.clear()
     assert client.get("/metrics").status_code == 401
     assert client.get(f"/activities/{PydanticObjectId()}/metrics").status_code == 401
+
+
+# ---------------------------------------------------------------------------
+# Métriques personnelles
+# ---------------------------------------------------------------------------
+
+
+def delete_metric(client: TestClient, created_id: str) -> None:
+    async def delete() -> None:
+        metric = await Metric.get(PydanticObjectId(created_id))
+        if metric:
+            await metric.delete()
+
+    run(client, delete)
+
+
+def test_user_creates_a_personal_metric_and_only_sees_his_own(client: TestClient) -> None:
+    owner_id = login_as()
+    name = f"Pompes test {PydanticObjectId()}"
+    response = client.post("/metrics", json={"name": f"  {name}  ", "unit": "reps", "kind": "integer"})
+    created_id = response.json()["id"]
+    try:
+        assert response.status_code == 201
+        assert response.json()["name"] == name  # espaces retirés
+        assert response.json()["user_id"] == str(owner_id)
+        assert name in [metric["name"] for metric in client.get("/metrics").json()]
+
+        login_as()  # un autre utilisateur ne la voit pas
+        assert name not in [metric["name"] for metric in client.get("/metrics").json()]
+    finally:
+        delete_metric(client, created_id)
+
+
+def test_personal_metric_can_be_tracked_only_by_its_owner(client: TestClient) -> None:
+    login_as()
+    created = client.post("/metrics", json={"name": f"Gainage test {PydanticObjectId()}", "unit": "s"}).json()
+    try:
+        url = f"/activities/{activity_id(client, 'Vélo')}/metrics"
+        assert client.put(url, json={"metric_ids": [created["id"]]}).status_code == 200
+
+        login_as()
+        assert client.put(url, json={"metric_ids": [created["id"]]}).status_code == 404
+    finally:
+        delete_metric(client, created["id"])
+
+
+def test_personal_metric_name_must_be_free(client: TestClient) -> None:
+    response = client.post("/metrics", json={"name": "Distance", "unit": "km"})
+    assert response.status_code == 409
+
+
+def test_personal_metric_is_checked_like_the_others(client: TestClient) -> None:
+    assert client.post("/metrics", json={"name": "", "unit": "km"}).status_code == 422
+    assert client.post("/metrics", json={"name": "Sans unité", "unit": " "}).status_code == 422
+    # Une durée doit rester en s, min ou h
+    assert client.post("/metrics", json={"name": "Durée test", "unit": "km", "kind": "duration"}).status_code == 422
+
+
+def test_owner_changes_his_unit_until_it_is_used(client: TestClient) -> None:
+    login_as()
+    created = client.post("/metrics", json={"name": f"Saut test {PydanticObjectId()}", "unit": "cm"}).json()
+    log = None
+    try:
+        assert client.patch(f"/metrics/{created['id']}", json={"unit": "m"}).status_code == 200
+
+        log = run(
+            client,
+            ExerciseLog(
+                user_id=PydanticObjectId(),
+                activity_id=PydanticObjectId(),
+                date=datetime.now(timezone.utc),
+                metrics=[RecordedMetric(name=created["name"], value=2, unit="m")],
+            ).insert,
+        )
+        assert client.patch(f"/metrics/{created['id']}", json={"unit": "cm"}).status_code == 409  # RG9
+
+        login_as()  # un autre utilisateur n'y a pas accès
+        assert client.patch(f"/metrics/{created['id']}", json={"unit": "cm"}).status_code == 404
+    finally:
+        if log:
+            run(client, log.delete)
+        delete_metric(client, created["id"])

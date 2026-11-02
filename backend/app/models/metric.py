@@ -12,11 +12,16 @@ MetricKind = Literal["number", "integer", "duration", "pace"]
 
 
 class Metric(Document):
-    """Une métrique du catalogue (B9) : ce qu'on peut mesurer pendant une séance. Collection « metrics »."""
+    """Une métrique (B9) : ce qu'on peut mesurer pendant une séance. Collection « metrics ».
+
+    Sans `user_id`, elle fait partie du catalogue commun ; avec, c'est une métrique personnelle
+    créée par cet utilisateur, que lui seul voit. Le nom reste unique pour toutes.
+    """
 
     name: Indexed(str, unique=True)  # type: ignore[valid-type]  # les séances retrouvent la métrique par son nom
     unit: str  # RG9 : ne change plus dès qu'une séance contient une valeur de cette métrique
     kind: MetricKind = "number"
+    user_id: PydanticObjectId | None = None  # propriétaire d'une métrique personnelle
 
     class Settings:
         name = "metrics"
