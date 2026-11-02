@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.core.deps import require_admin
 from app.crud import admin as crud
+from app.models.admin_audit_log import AuditAction
 from app.models.exercise_log import ExerciseLog
 from app.models.objective import Objective
 from app.models.refresh_token import RefreshToken
@@ -21,6 +22,7 @@ from app.schemas.admin import (
     UserStatusFilter,
 )
 from app.schemas.user import AdminUserUpdate
+from app.services.audit import record_admin_action
 
 stats_router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
 router = APIRouter(prefix="/admin/users", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -62,8 +64,11 @@ async def list_users(
     summary="Détail d'un utilisateur",
     responses={404: {"description": "Utilisateur introuvable"}},
 )
-async def get_user(user_id: PydanticObjectId) -> AdminUserDetail:
-    return await crud.get_user_detail(await _get_user_or_404(user_id))
+async def get_user(user_id: PydanticObjectId, admin: User = Depends(require_admin)) -> AdminUserDetail:
+    """Chaque consultation des données personnelles d'un compte est enregistrée dans le journal d'audit."""
+    user = await _get_user_or_404(user_id)
+    await record_admin_action(admin, AuditAction.USER_VIEWED, "user", user.id, user.email)
+    return await crud.get_user_detail(user)
 
 
 @router.get(
@@ -96,13 +101,20 @@ async def update_user(
     if user_id == admin.id:
         raise _SELF_FORBIDDEN
     user = await _get_user_or_404(user_id)
-    if body.role is not None:
+    # Seuls les vrais changements sont appliqués et tracés (désactiver un compte déjà désactivé : rien)
+    events: list[tuple[AuditAction, str | None]] = []
+    if body.role is not None and body.role != user.role:
+        events.append((AuditAction.USER_ROLE_CHANGED, f"{user.role} → {body.role}"))
         user.role = body.role
-    if body.is_active is not None:
+    if body.is_active is not None and body.is_active != user.is_active:
+        events.append((AuditAction.USER_REACTIVATED if body.is_active else AuditAction.USER_DEACTIVATED, None))
         user.is_active = body.is_active
-    await user.save()
+    if events:
+        await user.save()
     if body.is_active is False:
         await RefreshToken.find(RefreshToken.user_id == user.id).update({"$set": {"revoked": True}})
+    for action, details in events:
+        await record_admin_action(admin, action, "user", user.id, user.email, details)
     return await crud.get_user_detail(user)
 
 
@@ -117,6 +129,8 @@ async def delete_user(user_id: PydanticObjectId, admin: User = Depends(require_a
     if user_id == admin.id:
         raise _SELF_FORBIDDEN
     user = await _get_user_or_404(user_id)
+    # Tracé avant la suppression : l'e-mail reste lisible dans le journal (aucune donnée de santé)
+    await record_admin_action(admin, AuditAction.USER_DELETED, "user", user.id, user.email)
     for model in (ExerciseLog, Objective, RefreshToken):
         await model.find(model.user_id == user.id).delete()
     await SportActivity.find(SportActivity.user_id == user.id).delete()
