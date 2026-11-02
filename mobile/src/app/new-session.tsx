@@ -11,6 +11,7 @@ export default function NewSessionPage() {
     if (name === 'journal') router.replace('/journal');
     else if (name === 'session') router.replace({ pathname: '/session', params: { log: JSON.stringify(logArg) } });
     else if (name === 'metrics') router.push({ pathname: '/activite/[id]/metriques', params: { id: logArg._id } });
+    else if (name === 'activities') router.push('/activites');
     else router.replace('/journal');
   };
   return <NewSession log={log} nav={nav} />;
