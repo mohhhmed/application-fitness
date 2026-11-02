@@ -10,6 +10,18 @@ import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { colors, spacing } from '../lib/theme';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Mêmes règles que le backend (RegisterRequest) : renvoie un message, ou '' si tout est valide. */
+function validate(firstName: string, email: string, password: string, consent: boolean): string {
+  if (!firstName) return 'Indiquez votre prénom.';
+  if (!EMAIL_RE.test(email)) return 'Adresse e-mail invalide.';
+  if (password.length < 10) return 'Le mot de passe doit contenir au moins 10 caractères.';
+  if (!/\d/.test(password)) return 'Le mot de passe doit contenir au moins un chiffre.';
+  if (!consent) return 'Vous devez accepter l\u2019utilisation de vos données de santé.';
+  return '';
+}
+
 /** Inscription — étape 1/3 : identité + consentement données de santé. */
 export default function RegisterScreen() {
   const { signUp } = useAuth();
@@ -21,22 +33,19 @@ export default function RegisterScreen() {
   const [loading, setLoading] = useState(false);
 
   const onSubmit = async () => {
-    setError('');
-    if (!consent) {
-      setError('Vous devez accepter l\u2019utilisation de vos données de santé.');
-      return;
-    }
+    const input = { email: email.trim(), firstName: firstName.trim(), password, consent };
+    const invalid = validate(input.firstName, input.email, input.password, input.consent);
+    setError(invalid);
+    if (invalid) return;
+
     setLoading(true);
     try {
-      await signUp({
-        email: email.trim(),
-        firstName: firstName.trim(),
-        password,
-        consent,
-      });
+      await signUp(input);
       router.replace('/journal');
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? 'Un compte existe déjà avec cet e-mail.' : 'Inscription impossible. Réessayez.');
+      if (e instanceof ApiError && e.status === 409) setError('Un compte existe déjà avec cet e-mail.');
+      else if (e instanceof ApiError && e.status === 422) setError(e.message);
+      else setError('Inscription impossible. Vérifiez votre connexion et réessayez.');
     } finally {
       setLoading(false);
     }
