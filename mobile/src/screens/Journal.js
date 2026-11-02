@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { actOf, history, loadActivities } from '../api';
@@ -33,15 +34,26 @@ export default function Journal({ nav }) {
   const [err, setErr] = useState('');
 
   // Activités de l'utilisateur (catalogue + personnelles), puis historique du plus récent au plus ancien (trié par l'API)
-  useEffect(() => {
-    loadActivities()
-      .then((list) => {
-        setActivities(list);
-        return history(filter?._id);
-      })
-      .then(setLogs)
-      .catch((e) => setErr(e.message));
-  }, [filter]);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      loadActivities()
+        .then((list) => {
+          if (!alive) return;
+          setActivities(list);
+          return history(filter?._id);
+        })
+        .then((res) => {
+          if (alive && res) setLogs(res);
+        })
+        .catch((e) => {
+          if (alive) setErr(e.message);
+        });
+      return () => {
+        alive = false;
+      };
+    }, [filter])
+  );
 
   const choose = (a) => {
     setLogs(null); // affiche le chargement pendant la nouvelle requête
@@ -71,8 +83,14 @@ export default function Journal({ nav }) {
     <Screen>
       <View style={st.top}>
         <Text style={st.h1}>Journal</Text>
-        <View style={st.search}>
-          <Icon name="magnify" size={22} color={C.ink} />
+        <View style={st.topRight}>
+          <Pressable style={st.actBtn} onPress={() => nav('activities')}>
+            <Icon name="lightning-bolt" size={18} color={C.ink} />
+            <Text style={st.actBtnTxt}>Activités</Text>
+          </Pressable>
+          <View style={st.search}>
+            <Icon name="magnify" size={22} color={C.ink} />
+          </View>
         </View>
       </View>
 
@@ -128,6 +146,9 @@ export default function Journal({ nav }) {
 const st = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 16 },
   h1: { fontSize: 32, fontWeight: '800', color: C.ink },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  actBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: C.line },
+  actBtnTxt: { fontSize: 14, fontWeight: '700', color: C.ink },
   search: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   chips: { paddingHorizontal: 24, gap: 8 },
   monthRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, marginTop: 16 },

@@ -11,7 +11,11 @@ export const loadActivities = async () => {
 };
 
 // Activité d'une séance (une activité archivée n'est plus dans la liste mais ses séances restent, RG8)
-export const actOf = (log) => ACTIVITIES.find((a) => a._id === log.activity_id) ?? { _id: log.activity_id, name: 'Activité archivée' };
+export const actOf = (log) =>
+  ACTIVITIES.find((a) => String(a._id) === String(log?.activity_id) || String(a.id) === String(log?.activity_id)) ?? {
+    _id: log?.activity_id,
+    name: 'Activité',
+  };
 
 const send = (path, method, body) => api(path, { method, body: body && JSON.stringify(body) });
 

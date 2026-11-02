@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { ACTIVITIES, actOf, createLog, updateLog } from '../api';
+import { ACTIVITIES, actOf, createLog, loadActivities, updateLog } from '../api';
 import { RESSENTI, inputValue, metric, toNum } from '../utils';
 import { Button, C, Chip, Field, Header, Screen } from '../ui';
 import { createMetric, getMetrics, getTrackedMetrics, setTrackedMetrics } from '../services/metrics';
@@ -97,7 +97,8 @@ const fromLog = (log, tracked) => {
 
 export default function NewSession({ log, nav }) {
   const duree0 = log && metric(log, 'Durée');
-  const [act, setAct] = useState(log ? actOf(log) : ACTIVITIES[0]);
+  const [activities, setActivities] = useState(() => ACTIVITIES);
+  const [act, setAct] = useState(() => (log ? actOf(log) : ACTIVITIES[0] || null));
   const [selectedDate, setSelectedDate] = useState(log ? new Date(log.date) : new Date());
   const [showCal, setShowCal] = useState(false);
   const [duree, setDuree] = useState(duree0 ? inputValue(duree0) : '');
@@ -112,16 +113,39 @@ export default function NewSession({ log, nav }) {
   const add = (f) => setFields((fs) => [...fs, { ...f, value: '' }]);
   const pick = (a) => {
     setAct(a);
-    setFields(blank(a));
+    if (a?._id) {
+      getTrackedMetrics(a._id)
+        .then((tracked) => setFields(blank(a, tracked)))
+        .catch(() => setFields(blank(a)));
+    } else {
+      setFields(blank(a));
+    }
   };
 
-  // À l'ouverture, au changement d'activité et au retour de l'écran « métriques suivies »
+  // Chargement des activités (catalogue + personnelles) et des métriques suivies
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      getTrackedMetrics(act._id)
-        .then((tracked) => alive && setFields(log && act._id === log.activity_id ? fromLog(log, tracked) : blank(act, tracked)))
-        .catch(() => {}); // sans réponse, on garde les champs par défaut
+      loadActivities()
+        .then((list) => {
+          if (!alive) return;
+          setActivities(list);
+          const current = act || (log ? actOf(log) : list[0]);
+          if (!act && current) {
+            setAct(current);
+          }
+          const target = act || current;
+          if (target?._id) {
+            getTrackedMetrics(target._id)
+              .then((tracked) => {
+                if (alive) {
+                  setFields(log && String(target._id) === String(log.activity_id) ? fromLog(log, tracked) : blank(target, tracked));
+                }
+              })
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
       return () => {
         alive = false;
       };
@@ -147,7 +171,7 @@ export default function NewSession({ log, nav }) {
   const today = new Date(new Date().setHours(23, 59, 59, 999));
   const dateErr = selectedDate > today ? 'Une séance ne peut pas être datée dans le futur.' : '';
   const minutes = toNum('Durée', duree);
-  const canSave = !busy && !dateErr && minutes > 0;
+  const canSave = !busy && !dateErr && minutes > 0 && !!act?._id;
 
   const save = async () => {
     setBusy(true);
@@ -187,12 +211,17 @@ export default function NewSession({ log, nav }) {
         {!!err && <Text style={st.serverErr}>{err}</Text>}
         <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
 
-          {/* Bouton vers la page Activités */}
-          <Pressable style={st.activitiesBtn} onPress={() => nav('activities')}>
-            <Icon name="lightning-bolt" size={18} color={C.ink} />
-            <Text style={st.activitiesBtnTxt}>Gérer mes activités</Text>
-            <Icon name="chevron-right" size={18} color={C.mute} />
-          </Pressable>
+          {/* Choix de l'activité (catalogue + personnelles) */}
+          <View style={st.chips}>
+            {activities.map((a) => (
+              <Chip
+                key={a._id ?? a.id}
+                label={a.name}
+                on={String(a._id ?? a.id) === String(act?._id ?? act?.id)}
+                onPress={() => pick(a)}
+              />
+            ))}
+          </View>
 
           <View style={st.row}>
             {/* Date : tap → calendrier popup */}
@@ -295,8 +324,6 @@ export default function NewSession({ log, nav }) {
 const st = StyleSheet.create({
   body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
-  activitiesBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16, paddingVertical: 10, paddingHorizontal: 14, borderRadius: 16, borderWidth: 1, borderColor: C.line, alignSelf: 'flex-start' },
-  activitiesBtnTxt: { fontSize: 14, fontWeight: '600', color: C.ink, flex: 1 },
   dateBtn: { marginBottom: 16 },
   dateBtnLabel: { fontSize: 14, fontWeight: '600', color: C.ink, marginBottom: 8 },
   dateBtnBox: { height: 48, borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

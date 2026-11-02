@@ -13,6 +13,7 @@ export default function JournalPage() {
     if (name === 'new') router.push({ pathname: '/new-session', params: log ? { log: JSON.stringify(log) } : {} });
     else if (name === 'session') router.push({ pathname: '/session', params: { log: JSON.stringify(log) } });
     else if (name === 'profile') router.push('/welcome');
+    else if (name === 'activities') router.push('/activites');
     else router.replace('/journal');
   };
   return <Journal nav={nav} />;
