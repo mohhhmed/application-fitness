@@ -90,4 +90,5 @@ app.include_router(activities_router)      # GET /activities/{id}/exercise-logs
 # Routes d'authentification et de gestion des utilisateurs
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(admin.stats_router)
 app.include_router(admin.router)
