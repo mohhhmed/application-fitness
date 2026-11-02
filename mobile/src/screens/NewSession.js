@@ -1,11 +1,74 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { ACTIVITIES, actOf, createLog, updateLog } from '../api';
-import { RESSENTI, dateText, inputValue, metric, parseDay, toNum } from '../utils';
+import { ACTIVITIES, actOf, createLog, loadActivities, updateLog } from '../api';
+import { RESSENTI, inputValue, metric, toNum } from '../utils';
 import { Button, C, Chip, Field, Header, Screen } from '../ui';
 import { createMetric, getMetrics, getTrackedMetrics, setTrackedMetrics } from '../services/metrics';
+
+// ── Calendrier popup ────────────────────────────────────────────────────────
+const JOURS_COURT = ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'];
+const MOIS_NOM = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+
+function CalendarPicker({ visible, selected, onSelect, onClose }) {
+  const today = new Date();
+  const [viewing, setViewing] = useState(() => {
+    const d = selected ?? today;
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+
+  const { year, month } = viewing;
+  const firstDay = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+  const prevMonth = () => setViewing(v => {
+    const d = new Date(v.year, v.month - 1, 1);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+  const nextMonth = () => setViewing(v => {
+    const d = new Date(v.year, v.month + 1, 1);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+
+  const cells = [];
+  for (let i = 0; i < firstDay; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={cal.overlay} onPress={onClose}>
+        <Pressable style={cal.card} onPress={() => {}}>
+          <View style={cal.nav}>
+            <Pressable onPress={prevMonth} hitSlop={10}><Icon name="chevron-left" size={24} color={C.ink} /></Pressable>
+            <Text style={cal.monthTitle}>{MOIS_NOM[month]} {year}</Text>
+            <Pressable onPress={nextMonth} hitSlop={10}><Icon name="chevron-right" size={24} color={C.ink} /></Pressable>
+          </View>
+          <View style={cal.weekRow}>
+            {JOURS_COURT.map(j => <Text key={j} style={cal.weekDay}>{j}</Text>)}
+          </View>
+          <View style={cal.grid}>
+            {cells.map((d, i) => {
+              if (!d) return <View key={`e${i}`} style={cal.cell} />;
+              const date = new Date(year, month, d);
+              const isFuture = date > today;
+              const isSelected = selected && date.toDateString() === selected.toDateString();
+              return (
+                <Pressable
+                  key={d}
+                  style={[cal.cell, isSelected && cal.cellSelected, isFuture && cal.cellDisabled]}
+                  onPress={() => { if (!isFuture) { onSelect(date); onClose(); } }}
+                >
+                  <Text style={[cal.cellTxt, isSelected && cal.cellTxtSelected, isFuture && { color: C.line }]}>{d}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
 
 // Métriques proposées par défaut, si l'utilisateur n'a pas encore choisi ses métriques suivies (carte B9).
 // Elles doivent exister dans le catalogue (GET /metrics).
@@ -34,8 +97,10 @@ const fromLog = (log, tracked) => {
 
 export default function NewSession({ log, nav }) {
   const duree0 = log && metric(log, 'Durée');
-  const [act, setAct] = useState(log ? actOf(log) : ACTIVITIES[0]);
-  const [dateTxt, setDateTxt] = useState(log ? dateText(new Date(log.date)) : "Aujourd'hui"); // date du jour par défaut
+  const [activities, setActivities] = useState(() => ACTIVITIES);
+  const [act, setAct] = useState(() => (log ? actOf(log) : ACTIVITIES[0] || null));
+  const [selectedDate, setSelectedDate] = useState(log ? new Date(log.date) : new Date());
+  const [showCal, setShowCal] = useState(false);
   const [duree, setDuree] = useState(duree0 ? inputValue(duree0) : '');
   const [fields, setFields] = useState(() => (log ? fromLog(log) : blank(act)));
   const [ressenti, setRessenti] = useState(log ? log.difficulty : 2);
@@ -48,16 +113,39 @@ export default function NewSession({ log, nav }) {
   const add = (f) => setFields((fs) => [...fs, { ...f, value: '' }]);
   const pick = (a) => {
     setAct(a);
-    setFields(blank(a));
+    if (a?._id) {
+      getTrackedMetrics(a._id)
+        .then((tracked) => setFields(blank(a, tracked)))
+        .catch(() => setFields(blank(a)));
+    } else {
+      setFields(blank(a));
+    }
   };
 
-  // À l'ouverture, au changement d'activité et au retour de l'écran « métriques suivies »
+  // Chargement des activités (catalogue + personnelles) et des métriques suivies
   useFocusEffect(
     useCallback(() => {
       let alive = true;
-      getTrackedMetrics(act._id)
-        .then((tracked) => alive && setFields(log && act._id === log.activity_id ? fromLog(log, tracked) : blank(act, tracked)))
-        .catch(() => {}); // sans réponse, on garde les champs par défaut
+      loadActivities()
+        .then((list) => {
+          if (!alive) return;
+          setActivities(list);
+          const current = act || (log ? actOf(log) : list[0]);
+          if (!act && current) {
+            setAct(current);
+          }
+          const target = act || current;
+          if (target?._id) {
+            getTrackedMetrics(target._id)
+              .then((tracked) => {
+                if (alive) {
+                  setFields(log && String(target._id) === String(log.activity_id) ? fromLog(log, tracked) : blank(target, tracked));
+                }
+              })
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
       return () => {
         alive = false;
       };
@@ -80,18 +168,22 @@ export default function NewSession({ log, nav }) {
   };
 
   // RG2 : date future refusée (le serveur la refuse aussi)
-  const day = parseDay(dateTxt);
-  const today = new Date(new Date().setHours(0, 0, 0, 0));
-  const dateErr = !day ? 'Date invalide (JJ/MM/AAAA).' : day > today ? 'Une séance ne peut pas être datée dans le futur.' : '';
+  const today = new Date(new Date().setHours(23, 59, 59, 999));
+  const dateErr = selectedDate > today ? 'Une séance ne peut pas être datée dans le futur.' : '';
   const minutes = toNum('Durée', duree);
-  const canSave = !busy && !dateErr && minutes > 0;
+  const canSave = !busy && !dateErr && minutes > 0 && !!act?._id;
 
   const save = async () => {
     setBusy(true);
     setErr('');
-    const t = log ? new Date(log.date) : new Date();
-    const when = new Date(day);
-    when.setHours(t.getHours(), t.getMinutes());
+    const when = new Date(selectedDate);
+    if (log) {
+      const orig = new Date(log.date);
+      when.setHours(orig.getHours(), orig.getMinutes());
+    } else {
+      const now = new Date();
+      when.setHours(now.getHours(), now.getMinutes());
+    }
     const list = fields
       .filter((f) => f.name.trim() && !isNaN(toNum(f.name, f.value)))
       .map((f) => ({ name: f.name.trim(), value: toNum(f.name, f.value), unit: f.unit }));
@@ -118,22 +210,32 @@ export default function NewSession({ log, nav }) {
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {!!err && <Text style={st.serverErr}>{err}</Text>}
         <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
+
+          {/* Choix de l'activité (catalogue + personnelles) */}
           <View style={st.chips}>
-            {ACTIVITIES.map((a) => (
-              <Chip key={a._id} label={a.name.split(' ')[0]} on={a._id === act._id} onPress={() => pick(a)} />
+            {activities.map((a) => (
+              <Chip
+                key={a._id ?? a.id}
+                label={a.name}
+                on={String(a._id ?? a.id) === String(act?._id ?? act?.id)}
+                onPress={() => pick(a)}
+              />
             ))}
           </View>
 
           <View style={st.row}>
-            <Field
-              style={st.half}
-              label="Date"
-              value={dateTxt}
-              onChangeText={setDateTxt}
-              selectTextOnFocus
-              error={!!dateErr}
-              suffix={<Icon name="calendar-blank-outline" size={22} color={C.ink} />}
-            />
+            {/* Date : tap → calendrier popup */}
+            <Pressable style={[st.half, st.dateBtn]} onPress={() => setShowCal(true)}>
+              <Text style={st.dateBtnLabel}>Date</Text>
+              <View style={st.dateBtnBox}>
+                <Text style={st.dateBtnTxt}>
+                  {selectedDate.toDateString() === new Date().toDateString()
+                    ? "Aujourd'hui"
+                    : `${String(selectedDate.getDate()).padStart(2,'0')}/${String(selectedDate.getMonth()+1).padStart(2,'0')}/${selectedDate.getFullYear()}`}
+                </Text>
+                <Icon name="calendar-blank-outline" size={22} color={C.ink} />
+              </View>
+            </Pressable>
             <Field style={st.half} label="Durée" value={duree} onChangeText={setDuree} placeholder="0" keyboardType="decimal-pad" suffix="min" />
           </View>
           {!!dateErr && (
@@ -208,6 +310,13 @@ export default function NewSession({ log, nav }) {
           <Button label="Enregistrer" disabled={!canSave} onPress={save} />
         </View>
       </KeyboardAvoidingView>
+
+      <CalendarPicker
+        visible={showCal}
+        selected={selectedDate}
+        onSelect={(d) => setSelectedDate(d)}
+        onClose={() => setShowCal(false)}
+      />
     </Screen>
   );
 }
@@ -215,6 +324,10 @@ export default function NewSession({ log, nav }) {
 const st = StyleSheet.create({
   body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
+  dateBtn: { marginBottom: 16 },
+  dateBtnLabel: { fontSize: 14, fontWeight: '600', color: C.ink, marginBottom: 8 },
+  dateBtnBox: { height: 48, borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  dateBtnTxt: { fontSize: 16, color: C.ink },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
   half: { width: '48%', marginBottom: 16 },
   full: { width: '100%', marginBottom: 16 },
@@ -231,4 +344,19 @@ const st = StyleSheet.create({
   segTxt: { fontSize: 15, fontWeight: '600', color: C.mute },
   serverErr: { marginHorizontal: 24, marginTop: 8, fontSize: 14, fontWeight: '600', color: '#C0392B' },
   foot: { paddingHorizontal: 24, paddingBottom: 24, paddingTop: 8 },
+});
+
+const cal = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 24 },
+  card: { backgroundColor: C.bg, borderRadius: 24, padding: 20 },
+  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+  monthTitle: { fontSize: 17, fontWeight: '700', color: C.ink },
+  weekRow: { flexDirection: 'row', marginBottom: 8 },
+  weekDay: { flex: 1, textAlign: 'center', fontSize: 12, fontWeight: '700', color: C.mute },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: `${100 / 7}%`, aspectRatio: 1, alignItems: 'center', justifyContent: 'center' },
+  cellSelected: { backgroundColor: C.ink, borderRadius: 99 },
+  cellDisabled: { opacity: 0.3 },
+  cellTxt: { fontSize: 15, fontWeight: '600', color: C.ink },
+  cellTxtSelected: { color: C.bg },
 });
