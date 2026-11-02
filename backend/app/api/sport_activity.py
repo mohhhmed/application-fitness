@@ -15,6 +15,14 @@ from app.schemas.sport_activity import (
     SportActivityUpdate,
 )
 
+from app.crud.sport_activity import (
+    archive_personal_activity,
+    create_personal_activity,
+    list_archived_activities,
+    list_available_activities,
+    update_personal_activity,
+)
+
 router = APIRouter(prefix="/activities", tags=["activities"])
 
 
@@ -25,6 +33,12 @@ async def get_activities(
     """Liste les activités générales et personnelles de l'utilisateur."""
     return await list_available_activities(user_id=current_user.id)
 
+@router.get("/archived", response_model=list[SportActivityRead])
+async def get_archived_activities(
+    current_user: User = Depends(get_current_user),
+):
+    """Liste les activités archivées de l'utilisateur."""
+    return await list_archived_activities(user_id=current_user.id)
 
 @router.post(
     "",

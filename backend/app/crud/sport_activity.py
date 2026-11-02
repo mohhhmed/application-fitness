@@ -24,6 +24,16 @@ async def list_available_activities(
 
     return await SportActivity.find(filters).to_list()
 
+async def list_archived_activities(
+    user_id: PydanticObjectId,
+) -> list[SportActivity]:
+    """Liste les activités archivées de l'utilisateur."""
+    return await SportActivity.find(
+        {
+            "user_id": user_id,
+            "is_archived": True,
+        }
+    ).to_list()
 
 async def create_personal_activity(
     name: str,
