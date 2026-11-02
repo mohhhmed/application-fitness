@@ -1,13 +1,15 @@
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Button, FlatList, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 
 import { ApiError } from '../../../services/api';
+import { Header, Screen } from '../../../ui';
 import { createMetric, getMetrics, getTrackedMetrics, setTrackedMetrics, type Metric } from '../../../services/metrics';
 
 // Écran « métriques suivies » d'une activité (route "/activite/<id>/metriques"), pour l'utilisateur connecté.
 export default function ActivityMetricsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const [catalog, setCatalog] = useState<Metric[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [message, setMessage] = useState<string | null>(null);
@@ -42,12 +44,13 @@ export default function ActivityMetricsScreen() {
 
   const save = () =>
     setTrackedMetrics(id, selected)
-      .then(() => setMessage('Métriques enregistrées'))
+      .then(() => router.back()) // retour au formulaire de séance, qui affiche les nouveaux champs
       .catch((error: ApiError) => setMessage(error.message));
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Métriques suivies</Text>
+    <Screen>
+      <Header title="Métriques suivies" icon="close" onPress={() => router.back()} />
+      <View style={styles.container}>
       <FlatList
         data={catalog}
         keyExtractor={(metric) => metric.id}
@@ -68,13 +71,13 @@ export default function ActivityMetricsScreen() {
       </View>
       {message && <Text>{message}</Text>}
       <Button title="Enregistrer" onPress={save} />
-    </View>
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#fff', padding: 24, gap: 12 },
-  title: { fontSize: 22, fontWeight: 'bold' },
   subtitle: { fontSize: 16, fontWeight: 'bold' },
   input: { borderWidth: 1, borderColor: '#ccc', borderRadius: 6, padding: 8 },
   name: { flex: 2, marginRight: 8 },
