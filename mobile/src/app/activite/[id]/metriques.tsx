@@ -6,10 +6,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button } from '../../../components/ui/Button';
 import { ScreenHeader } from '../../../components/ui/ScreenHeader';
-import { TextField } from '../../../components/ui/TextField';
 import { colors, radius, spacing } from '../../../lib/theme';
 import { ApiError } from '../../../services/api';
-import { createMetric, getMetrics, getTrackedMetrics, setTrackedMetrics, type Metric } from '../../../services/metrics';
+import { getMetrics, getTrackedMetrics, setTrackedMetrics, type Metric } from '../../../services/metrics';
 
 // Écran « métriques suivies » d'une activité (route "/activite/<id>/metriques"), pour l'utilisateur connecté.
 // Maquette : docs/maquettes/2-seances-activites.png, section « MÉTRIQUES SUIVIES ».
@@ -22,8 +21,6 @@ export default function ActivityMetricsScreen() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [newName, setNewName] = useState('');
-  const [newUnit, setNewUnit] = useState('');
   const backTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -42,20 +39,6 @@ export default function ActivityMetricsScreen() {
       current.includes(metricId) ? current.filter((item) => item !== metricId) : [...current, metricId],
     );
 
-  // Crée une métrique personnelle, puis la propose déjà activée dans la liste
-  const create = async () => {
-    setError(null);
-    try {
-      const metric = await createMetric(newName, newUnit);
-      setCatalog((current) => [...current, metric]);
-      setSelected((current) => [...current, metric.id]);
-      setNewName('');
-      setNewUnit('');
-    } catch (e) {
-      setError((e as ApiError).message);
-    }
-  };
-
   // Enregistre, puis revient au formulaire de séance (il recharge ses champs au retour)
   const save = async () => {
     setError(null);
@@ -70,13 +53,24 @@ export default function ActivityMetricsScreen() {
     }
   };
 
-  const canCreate = newName.trim() !== '' && newUnit.trim() !== '';
-
   return (
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScreenHeader />
         <Text style={styles.title}>Métriques suivies</Text>
+
+        {error && (
+          <View style={[styles.banner, styles.bannerError]}>
+            <Icon name="alert-circle-outline" size={18} color={colors.danger} />
+            <Text style={[styles.bannerText, { color: colors.danger }]}>{error}</Text>
+          </View>
+        )}
+        {saved && (
+          <View style={[styles.banner, styles.bannerOk]}>
+            <Icon name="check-circle-outline" size={18} color={colors.dark} />
+            <Text style={styles.bannerText}>Métriques enregistrées</Text>
+          </View>
+        )}
 
         {loading ? (
           <ActivityIndicator style={styles.loader} color={colors.dark} />
@@ -113,31 +107,7 @@ export default function ActivityMetricsScreen() {
                 />
               </View>
             )}
-            ListFooterComponent={
-              <View style={styles.newMetric}>
-                <Text style={styles.section}>NOUVELLE MÉTRIQUE</Text>
-                <View style={styles.newFields}>
-                  <TextField style={styles.newName} label="Nom" placeholder="ex. Gainage latéral" value={newName} onChangeText={setNewName} />
-                  <TextField style={styles.newUnit} label="Unité" placeholder="ex. s" value={newUnit} onChangeText={setNewUnit} />
-                </View>
-                <Text style={styles.hint}>{'L’unité ne pourra plus être modifiée une fois des données saisies.'}</Text>
-                <Button title="Créer la métrique" variant="outline" onPress={create} disabled={!canCreate} />
-              </View>
-            }
           />
-        )}
-
-        {error && (
-          <View style={[styles.banner, styles.bannerError]}>
-            <Icon name="alert-circle-outline" size={18} color={colors.danger} />
-            <Text style={[styles.bannerText, { color: colors.danger }]}>{error}</Text>
-          </View>
-        )}
-        {saved && (
-          <View style={[styles.banner, styles.bannerOk]}>
-            <Icon name="check-circle-outline" size={18} color={colors.dark} />
-            <Text style={styles.bannerText}>Métriques enregistrées</Text>
-          </View>
         )}
 
         <Button title="Enregistrer" variant="accent" onPress={save} loading={saving} disabled={loading || saved} />
@@ -167,11 +137,6 @@ const styles = StyleSheet.create({
   unit: { fontSize: 12, color: colors.textMuted },
   lock: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
   lockText: { fontSize: 12, color: colors.textMuted },
-  newMetric: { marginTop: spacing(6), gap: spacing(3) },
-  newFields: { flexDirection: 'row', gap: spacing(3) },
-  newName: { flex: 2 },
-  newUnit: { flex: 1 },
-  hint: { fontSize: 12, color: colors.textMuted },
   banner: { flexDirection: 'row', alignItems: 'center', gap: spacing(2), padding: spacing(3), borderRadius: radius.md },
   bannerError: { backgroundColor: '#FBEAEA' },
   bannerOk: { backgroundColor: '#EEF8D0' },

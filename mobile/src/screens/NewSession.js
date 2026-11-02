@@ -116,6 +116,7 @@ export default function NewSession({ log, nav }) {
     <Screen>
       <Header title={log ? 'Modifier la séance' : 'Nouvelle séance'} icon="close" onPress={() => nav(log ? 'session' : 'journal', log)} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {!!err && <Text style={st.serverErr}>{err}</Text>}
         <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
           <View style={st.chips}>
             {ACTIVITIES.map((a) => (
@@ -170,7 +171,7 @@ export default function NewSession({ log, nav }) {
             ))}
           </View>
           <View style={st.chips}>
-            <Chip small label={mine ? 'Annuler' : '+ Ma métrique'} onPress={() => setMine(mine ? null : { name: '', unit: '' })} />
+            <Chip small label={mine ? 'Annuler' : 'Ajouter une métrique'} onPress={() => setMine(mine ? null : { name: '', unit: '' })} />
           </View>
           {mine && (
             <View style={st.row}>
@@ -201,7 +202,6 @@ export default function NewSession({ log, nav }) {
           </View>
 
           <Field style={{ marginTop: 20 }} label="Commentaire" placeholder="Optionnel" value={note} onChangeText={setNote} />
-          {!!err && <Text style={st.serverErr}>{err}</Text>}
         </ScrollView>
 
         <View style={st.foot}>
@@ -229,6 +229,6 @@ const st = StyleSheet.create({
   segItem: { flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
   segOn: { backgroundColor: C.bg, borderColor: C.line },
   segTxt: { fontSize: 15, fontWeight: '600', color: C.mute },
-  serverErr: { marginTop: 16, fontSize: 14, fontWeight: '600', color: '#C0392B' },
+  serverErr: { marginHorizontal: 24, marginTop: 8, fontSize: 14, fontWeight: '600', color: '#C0392B' },
   foot: { paddingHorizontal: 24, paddingBottom: 24, paddingTop: 8 },
 });
