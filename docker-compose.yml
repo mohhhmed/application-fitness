@@ -38,8 +38,9 @@ services:
       - .env
     environment:
       CORS_ORIGINS: http://localhost:5173,http://localhost:8081
-      MONGODB_URI: mongodb://mongo:27017
-      MONGODB_DB_NAME: fitness
+      # MongoDB Atlas si MONGODB_URI est renseignée dans .env, sinon le conteneur « mongo » local
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017}
+      MONGODB_DB_NAME: ${MONGODB_DB_NAME:-fitness}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@chirontrack.fr}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
       WATCHFILES_FORCE_POLLING: "true"

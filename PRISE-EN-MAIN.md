@@ -493,7 +493,7 @@ Correspondance entre fichiers et adresses :
 
 Les composants réutilisés par plusieurs écrans (bouton, carte de séance…) vont dans `mobile/src/components/`, jamais dans `src/app/`. Tout fichier placé dans `src/app/` est considéré comme un écran.
 
-Pour les onglets du bas, les fenêtres modales ou les en-têtes, la documentation est ici : https://docs.expo.dev/router/introduction/. Le projet utilise le **SDK 57** d'Expo : vérifie que la documentation consultée correspond à cette version.
+Pour les onglets du bas, les fenêtres modales ou les en-têtes, la documentation est ici : https://docs.expo.dev/router/introduction/. Le projet utilise le **SDK 58** d'Expo : vérifie que la documentation consultée correspond à cette version.
 
 ### 4.6 Ajouter une page admin
 
@@ -582,14 +582,14 @@ Les dépendances s'installent toujours **dans le conteneur**, jamais directement
 docker compose exec mobile npx expo install <paquet>
 ```
 
-- Utilise `npx expo install`, pas `npm install`. `expo install` choisit la version compatible avec le SDK 57 du projet, alors que `npm install` prend la dernière version, souvent incompatible.
+- Utilise `npx expo install`, pas `npm install`. `expo install` choisit la version compatible avec le SDK 58 du projet, alors que `npm install` prend la dernière version, souvent incompatible.
 - La commande modifie `mobile/package.json` et `mobile/package-lock.json`.
 - Certains paquets ont besoin d'une configuration native (caméra, notifications, polices…), appelée « plugin de configuration ». `expo install` l'ajoute alors dans la liste `"plugins"` de `mobile/app.json` et l'indique par le message « Added config plugin ». Si ce n'est pas fait automatiquement, la documentation du paquet indique la ligne à ajouter. Pour tous les autres paquets, `app.json` ne change pas.
 - Vérifie ensuite que les versions sont cohérentes :
   ```bash
   docker compose exec mobile npx expo-doctor
   ```
-  Si l'outil signale un paquet en double ou d'une version d'Expo différente, installe ce paquet explicitement avec `npx expo install <paquet>` : il sera ramené à la version du SDK 57. Cela arrive quand un paquet en tire un autre sans préciser de version : c'est arrivé avec `expo-font` lors de l'installation d'Expo Router.
+  Si l'outil signale un paquet en double ou d'une version d'Expo différente, installe ce paquet explicitement avec `npx expo install <paquet>` : il sera ramené à la version du SDK 58. Cela arrive quand un paquet en tire un autre sans préciser de version : c'est arrivé avec `expo-font` lors de l'installation d'Expo Router.
 
 Deux précautions :
 
