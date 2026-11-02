@@ -15,6 +15,8 @@ from app.core.security import hash_refresh_token
 from app.main import app
 from app.models import PasswordResetToken, RefreshToken, User
 from app.routers import auth
+from app.services import password_reset
+from app.services.password_reset import build_app_link
 
 PASSWORD = "ancien12345"
 NEW_PASSWORD = "nouveau12345"
@@ -29,9 +31,9 @@ def client() -> Iterator[TestClient]:
 
 @pytest.fixture
 def sent_links(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Remplace l'envoi du lien : on récupère les liens au lieu de les écrire dans les logs."""
+    """Remplace l'envoi de l'e-mail : on récupère les liens de l'app au lieu de les envoyer."""
     links: list[str] = []
-    monkeypatch.setattr(auth, "send_reset_link", lambda email, link: links.append(link))
+    monkeypatch.setattr(auth, "send_reset_link", lambda email, token: links.append(build_app_link(token)))
     return links
 
 
@@ -153,6 +155,70 @@ def test_unknown_token_is_refused(client: TestClient) -> None:
     response = client.post("/auth/reset-password", json={"token": "faux-jeton", "password": NEW_PASSWORD})
     assert response.status_code == 400
     assert response.json()["detail"] == "Lien de réinitialisation invalide ou expiré"
+
+
+def test_open_page_redirects_to_the_app(client: TestClient) -> None:
+    response = client.get("/auth/reset-password/open", params={"token": "abc-123"})
+    assert response.status_code == 200
+    assert "text/html" in response.headers["content-type"]
+    assert f"{settings.password_reset_url}?token=abc-123" in response.text
+
+
+# ---------------------------------------------------------------------------
+# Envoi de l'e-mail
+# ---------------------------------------------------------------------------
+
+
+class FakeSMTP:
+    """Remplace smtplib.SMTP : garde les messages au lieu de contacter Gmail."""
+
+    sent: list = []
+
+    def __init__(self, host: str, port: int, timeout: int) -> None:
+        self.host, self.port = host, port
+
+    def __enter__(self) -> "FakeSMTP":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        pass
+
+    def starttls(self) -> None:
+        pass
+
+    def login(self, user: str, password: str) -> None:
+        self.user = user
+
+    def send_message(self, message) -> None:
+        FakeSMTP.sent.append(message)
+
+
+def test_email_is_sent_with_http_link_when_smtp_configured(monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeSMTP.sent = []
+    monkeypatch.setattr(password_reset.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(settings, "smtp_user", "chirontrack@gmail.com")
+    monkeypatch.setattr(settings, "smtp_password", "app-password")
+    monkeypatch.setattr(settings, "mail_from", "")  # indépendant du .env : l'expéditeur par défaut est SMTP_USER
+
+    password_reset.send_reset_link("lea@example.com", "jeton-42")
+
+    [message] = FakeSMTP.sent
+    assert message["To"] == "lea@example.com"
+    assert message["From"] == "chirontrack@gmail.com"
+    body = message.get_body(("plain",)).get_content()
+    assert f"{settings.api_public_url}/auth/reset-password/open?token=jeton-42" in body
+
+
+def test_without_smtp_the_link_is_only_logged(monkeypatch: pytest.MonkeyPatch, caplog) -> None:
+    FakeSMTP.sent = []
+    monkeypatch.setattr(password_reset.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(settings, "smtp_user", "")
+
+    with caplog.at_level("INFO", logger="uvicorn.error"):
+        password_reset.send_reset_link("lea@example.com", "jeton-42")
+
+    assert FakeSMTP.sent == []
+    assert build_app_link("jeton-42") in caplog.text
 
 
 @pytest.mark.parametrize("password", ["court1", "sanschiffreaucun"])

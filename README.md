@@ -116,17 +116,28 @@ Le premier lancement télécharge les images (quelques minutes). Ensuite :
 
 ### Tester « Mot de passe oublié » (B4)
 
-Il n'y a pas encore de service d'e-mail : en développement, le lien de réinitialisation est **écrit dans les logs du backend**.
+Le lien de réinitialisation (valable **30 minutes**, une seule fois) est envoyé **par e-mail** si Gmail est configuré, sinon il est **écrit dans les logs du backend**.
+
+**Avec e-mail (Gmail)** — dans `.env` :
+
+```
+SMTP_USER=ton.compte@gmail.com
+SMTP_PASSWORD=xxxxxxxxxxxxxxxx   # mot de passe d'application (16 caractères), pas ton mot de passe Google
+MAIL_FROM=Chiron Track <ton.compte@gmail.com>
+```
+
+Pour obtenir le mot de passe d'application : compte Google → *Sécurité* → activer la *Validation en 2 étapes* → *Mots de passe d'application*. Puis `docker compose up -d backend`.
 
 1. Dans l'app : *Connexion* → *Mot de passe oublié ?* → saisis l'e-mail d'un compte → *Envoyer le lien*.
-2. Récupère le lien :
-   ```bash
-   docker compose logs backend | grep "réinitialisation"
-   ```
-   Il ressemble à `exp://<HOST_IP>:8081/--/reset-password?token=...` et reste valable **30 minutes**, une seule fois.
-3. Ouvre ce lien sur le téléphone (colle-le dans Safari ou dans Expo Go → « Enter URL manually ») : l'écran *Nouveau mot de passe* s'affiche.
+2. Ouvre l'e-mail **sur le téléphone** (même Wi-Fi que l'ordinateur) et touche *Choisir un nouveau mot de passe* : une page de l'API (`http://<HOST_IP>:8000/auth/reset-password/open`) ouvre l'écran *Nouveau mot de passe* dans Expo Go.
 
-> Pour brancher un vrai envoi d'e-mail, remplacer le corps de `send_reset_link` dans `backend/app/services/password_reset.py`.
+**Sans e-mail** : récupère le lien dans les logs, puis colle-le dans Safari ou dans Expo Go → « Enter URL manually » :
+
+```bash
+docker compose logs backend | grep "réinitialisation"
+```
+
+> Les clients mail ne rendent pas cliquables les liens `exp://` : c'est pour ça que l'e-mail passe par une page http de l'API qui redirige vers l'app.
 
 ## 4. Commandes utiles
 

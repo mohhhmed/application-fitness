@@ -1,10 +1,12 @@
 """Routes d'authentification : inscription, connexion, rafraîchissement, déconnexion,
 mot de passe oublié."""
 
+import html
 from datetime import datetime, timezone
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, status
+from fastapi.responses import HTMLResponse
 
 from app.core.security import (
     create_access_token,
@@ -27,7 +29,7 @@ from app.schemas.auth import (
     TokenPair,
 )
 from app.schemas.user import RegisterRequest, UserOut
-from app.services.password_reset import build_reset_link, send_reset_link
+from app.services.password_reset import build_app_link, send_reset_link
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -145,11 +147,12 @@ _FORGOT_PASSWORD_MESSAGE = (
     status_code=status.HTTP_202_ACCEPTED,
     summary="Mot de passe oublié : demander un lien",
 )
-async def forgot_password(body: ForgotPasswordRequest) -> MessageOut:
+async def forgot_password(body: ForgotPasswordRequest, background_tasks: BackgroundTasks) -> MessageOut:
     """Envoie un lien de réinitialisation valable 30 min.
 
     La réponse est toujours la même (202), que le compte existe ou non :
-    on ne révèle pas quels e-mails sont inscrits.
+    on ne révèle pas quels e-mails sont inscrits. L'e-mail part en tâche de fond,
+    après la réponse, pour que le temps de réponse ne le révèle pas non plus.
     """
     user = await User.find_one(User.email == body.email)
     if user is not None and user.is_active:
@@ -164,8 +167,36 @@ async def forgot_password(body: ForgotPasswordRequest) -> MessageOut:
             token_hash=hash_refresh_token(token),
             expires_at=password_reset_expiry(),
         ).insert()
-        send_reset_link(user.email, build_reset_link(token))
+        background_tasks.add_task(send_reset_link, user.email, token)
     return MessageOut(detail=_FORGOT_PASSWORD_MESSAGE)
+
+
+@router.get(
+    "/reset-password/open",
+    response_class=HTMLResponse,
+    summary="Mot de passe oublié : page ouverte depuis l'e-mail",
+)
+async def open_reset_link(token: str = Query(min_length=1)) -> HTMLResponse:
+    """Page http du lien reçu par e-mail : redirige vers l'écran Nouveau mot de passe de l'app.
+
+    Le jeton n'est pas vérifié ici : il l'est par POST /auth/reset-password.
+    """
+    app_link = html.escape(build_app_link(token), quote=True)
+    return HTMLResponse(f"""<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="0; url={app_link}">
+<title>Chiron Track — Nouveau mot de passe</title>
+</head>
+<body style="font-family:-apple-system,system-ui,sans-serif;padding:32px;background:#F5F5F3;color:#111">
+<h1 style="font-size:24px">Ouverture de Chiron Track…</h1>
+<p>Si l'application ne s'ouvre pas automatiquement :</p>
+<p><a href="{app_link}" style="display:inline-block;padding:14px 22px;background:#0B0F14;color:#fff;
+border-radius:12px;text-decoration:none;font-weight:600">Ouvrir l'application</a></p>
+</body>
+</html>""")
 
 
 @router.post(
