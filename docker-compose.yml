@@ -43,6 +43,8 @@ services:
       MONGODB_DB_NAME: ${MONGODB_DB_NAME:-fitness}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@chirontrack.fr}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345}
+      # Mot de passe oublié : lien ouvert dans Expo Go (écrit dans les logs du backend en dev)
+      PASSWORD_RESET_URL: exp://${HOST_IP:-127.0.0.1}:8081/--/reset-password
       WATCHFILES_FORCE_POLLING: "true"
     depends_on:
       mongo:

@@ -22,6 +22,11 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 30
 
+    # Mot de passe oublié (B4) : durée de validité du lien et adresse ouverte par le téléphone.
+    # Le jeton est ajouté en paramètre : <password_reset_url>?token=...
+    password_reset_expire_minutes: int = 30
+    password_reset_url: str = "appfitness://reset-password"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [
