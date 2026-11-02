@@ -127,7 +127,7 @@ export default function ActivityStatsScreen() {
               <View style={styles.regularityHead}>
                 <Text style={styles.caps}>RÉGULARITÉ</Text>
                 <Text style={styles.count}>
-                  {stats.active_weeks} semaines sur {stats.period_weeks}
+                  {stats.active_weeks} {stats.active_weeks > 1 ? 'semaines' : 'semaine'} sur {stats.period_weeks}
                 </Text>
               </View>
               <View style={styles.track}>
