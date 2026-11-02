@@ -30,6 +30,11 @@ async def is_used(metric: Metric) -> bool:
     return await ExerciseLog.find_one({"metrics.name": metric.name}) is not None
 
 
+async def used_names() -> set[str]:
+    """Les noms des métriques présentes dans au moins une séance (RG9)."""
+    return set(await ExerciseLog.get_pymongo_collection().distinct("metrics.name"))
+
+
 async def get_activity(activity_id: PydanticObjectId) -> SportActivity | None:
     return await SportActivity.get(activity_id)
 

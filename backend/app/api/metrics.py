@@ -12,7 +12,11 @@ router = APIRouter(tags=["metrics"])
 @router.get("/metrics", response_model=list[MetricRead])
 async def list_metrics(current_user: User = Depends(get_current_user)) -> list[MetricRead]:
     """Catalogue des métriques (distance, durée, répétitions, charge, allure…) avec leur unité, plus les siennes."""
-    return [MetricRead(**metric.model_dump()) for metric in await service.list_metrics(current_user.id)]
+    used = await service.used_metric_names()
+    return [
+        MetricRead(**metric.model_dump(), unit_locked=metric.name in used)
+        for metric in await service.list_metrics(current_user.id)
+    ]
 
 
 @router.post("/metrics", response_model=MetricRead, status_code=201)
