@@ -85,9 +85,10 @@ classDiagram
     Objective *-- "*" ObjectiveMetric
 
     class Metric {
-        <<collection metrics — catalogue>>
+        <<collection metrics — catalogue + métriques personnelles>>
         ObjectId _id
         str name (unique)
+        ObjectId user_id  "vide = catalogue, sinon métrique personnelle"
         str unit
         str kind  "number | integer | duration | pace"
     }
@@ -151,12 +152,13 @@ classDiagram
 | `start_date`, `end_date` | date | **RG3** : fin strictement après début (vérifié par le modèle) |
 | `metrics` | liste de `{ name, target_value, unit }` | les cibles, ex. `{ "Distance", 100, "km" }` |
 
-### `metrics` (catalogue des métriques, B9) : `app/models/metric.py`
+### `metrics` (catalogue et métriques personnelles, B9) : `app/models/metric.py`
 
 | Champ | Type | Note |
 |---|---|---|
 | `name` | texte | **unique** (index). Les séances retrouvent la métrique par ce nom (`metrics.name` dans `exercise_logs`) |
 | `unit` | texte | ex. `km`, `min`, `reps`. **RG9** : ne change plus dès qu'une séance l'utilise |
+| `user_id` | ObjectId, optionnel | vide : métrique du catalogue commun. Renseigné : métrique **personnelle** créée par cet utilisateur (`POST /metrics`), qu'il est le seul à voir et à pouvoir suivre ou modifier. Le nom reste unique pour toutes |
 | `kind` | `"number"`, `"integer"`, `"duration"` ou `"pace"` | format de saisie. Une durée (`1:05:30`) ou une allure (`5:30`) est convertie en nombre dans l'unité : 65,5 min, 5,5 min/km |
 
 ### `tracked_metrics` (métriques suivies, B9) : `app/models/metric.py`
@@ -307,7 +309,8 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
 **Où et comment** : `services/exercise_log.py`, à la création et à la modification d'une séance. On recherche une séance existante de l'utilisateur, sur la même activité, contenant une métrique du même nom. Si son unité diffère, on répond 409 avec un message qui donne l'unité attendue. Si l'équipe crée plus tard un catalogue de métriques (B9, B12), la règle se déplacera dans son service : l'unité ne pourra plus être modifiée dès qu'une séance l'utilise.
 
 **Avec le catalogue (B9)** : `services/metric.py`, à deux endroits.
-- `change_unit()` (route `PATCH /api/metrics/{id}`) : si une séance contient une métrique de ce nom, réponse 409 avec l'unité actuelle.
+- `change_unit()` (route `PATCH /api/metrics/{id}`) : si une séance contient une métrique de ce nom, réponse 409 avec l'unité actuelle. Le catalogue est réservé aux administrateurs, une métrique personnelle à son créateur.
+- `create_metric()` (route `POST /api/metrics`) : un utilisateur crée sa propre métrique (nom, unité). 409 si le nom existe déjà, 422 si l'unité n'a pas de sens pour une durée ou une allure.
 - `check_recorded_metrics()` : appelée à la création et à la modification d'une séance (`api/exercise_logs.py`). Chaque métrique reçue sous la forme `{ name, value, unit }` doit exister dans le catalogue, avec la même unité (sinon 409) et une valeur positive (sinon 422). `to_recorded_metrics()` fait la même chose pour un client qui enverrait `{ metric_id, value }`.
 
 **État** : fait.

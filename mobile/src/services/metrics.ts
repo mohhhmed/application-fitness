@@ -6,10 +6,15 @@ export type Metric = {
   name: string;
   unit: string;
   kind: 'number' | 'integer' | 'duration' | 'pace';
+  user_id: string | null; // renseigné pour une métrique personnelle, vide pour le catalogue
 };
 
 // Catalogue de toutes les métriques (distance, durée, allure…)
 export const getMetrics = () => api<Metric[]>('/metrics');
+
+// Crée une métrique personnelle (visible par lui seul)
+export const createMetric = (name: string, unit: string) =>
+  api<Metric>('/metrics', { method: 'POST', body: JSON.stringify({ name, unit }) });
 
 // Métriques suivies par l'utilisateur connecté pour une activité
 export const getTrackedMetrics = (activityId: string) =>

@@ -1,5 +1,7 @@
+from typing import Annotated
+
 from beanie import PydanticObjectId
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from app.models.metric import MetricKind
 
@@ -11,6 +13,15 @@ class MetricRead(BaseModel):
     name: str
     unit: str
     kind: MetricKind
+    user_id: PydanticObjectId | None = None  # renseigné pour une métrique personnelle, vide pour le catalogue
+
+
+class MetricCreate(BaseModel):
+    """Une métrique personnelle à créer."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+    unit: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20)]
+    kind: MetricKind = "number"
 
 
 class MetricUnitUpdate(BaseModel):

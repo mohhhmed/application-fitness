@@ -1,9 +1,9 @@
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends
 
-from app.core.deps import get_current_user, require_admin
+from app.core.deps import get_current_user
 from app.models.user import User
-from app.schemas.metric import MetricRead, MetricUnitUpdate, TrackedMetricsUpdate
+from app.schemas.metric import MetricCreate, MetricRead, MetricUnitUpdate, TrackedMetricsUpdate
 from app.services import metric as service
 
 router = APIRouter(tags=["metrics"])
@@ -11,18 +11,25 @@ router = APIRouter(tags=["metrics"])
 
 @router.get("/metrics", response_model=list[MetricRead])
 async def list_metrics(current_user: User = Depends(get_current_user)) -> list[MetricRead]:
-    """Catalogue des métriques (distance, durée, répétitions, charge, allure…) avec leur unité."""
-    return [MetricRead(**metric.model_dump()) for metric in await service.list_metrics()]
+    """Catalogue des métriques (distance, durée, répétitions, charge, allure…) avec leur unité, plus les siennes."""
+    return [MetricRead(**metric.model_dump()) for metric in await service.list_metrics(current_user.id)]
+
+
+@router.post("/metrics", response_model=MetricRead, status_code=201)
+async def create_metric(data: MetricCreate, current_user: User = Depends(get_current_user)) -> MetricRead:
+    """Crée une métrique personnelle (nom, unité). 409 si le nom existe déjà."""
+    metric = await service.create_metric(current_user.id, data)
+    return MetricRead(**metric.model_dump())
 
 
 @router.patch("/metrics/{metric_id}", response_model=MetricRead)
 async def change_unit(
     metric_id: PydanticObjectId,
     data: MetricUnitUpdate,
-    admin: User = Depends(require_admin),
+    current_user: User = Depends(get_current_user),
 ) -> MetricRead:
-    """Change l'unité d'une métrique du catalogue (administrateur). 409 si des séances l'utilisent déjà (RG9)."""
-    metric = await service.change_unit(metric_id, data.unit)
+    """Change l'unité d'une métrique : catalogue (administrateur) ou personnelle (son créateur). 409 si utilisée (RG9)."""
+    metric = await service.change_unit(current_user, metric_id, data.unit)
     return MetricRead(**metric.model_dump())
 
 
