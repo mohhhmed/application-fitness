@@ -4,6 +4,7 @@ from beanie import PydanticObjectId
 from fastapi import HTTPException
 
 from app.crud import exercise_log as crud
+from app.crud import objective as objective_crud
 from app.models import ExerciseLog, RecordedMetric
 from app.schemas.exercise_log import ExerciseLogIn
 from app.services.metric import check_recorded_metrics
@@ -35,11 +36,33 @@ async def _get_own(log_id: PydanticObjectId, user_id: PydanticObjectId) -> Exerc
     return log
 
 
+async def check_objective_metrics(
+    user_id: PydanticObjectId,
+    data: ExerciseLogIn,
+    metrics: list[RecordedMetric],
+) -> None:
+    """RG5 : avec un objectif actif, ses métriques sont obligatoires ; sans objectif, la saisie reste libre (B21).
+
+    Un objectif est actif pour une séance de la même activité, du même utilisateur, datée dans sa période.
+    La métrique doit être présente avec le même nom et la même unité.
+    """
+    entered = {(metric.name, metric.unit) for metric in metrics}
+    for objective in await objective_crud.active_for(user_id, data.activity_id, data.date.date()):
+        for target in objective.metrics:
+            if (target.name, target.unit) not in entered:
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"L'objectif « {objective.name} » est actif : "
+                    f"la métrique « {target.name} » ({target.unit}) est obligatoire.",
+                )
+
+
 async def _checked_fields(user_id: PydanticObjectId, data: ExerciseLogIn) -> dict:
     """Vérifie l'activité et les métriques, puis renvoie les champs à enregistrer."""
     await _check_activity(user_id, data.activity_id)
     metrics = [RecordedMetric(**metric.model_dump()) for metric in data.metrics]
     await check_recorded_metrics(metrics)  # catalogue des métriques (B9) et RG9
+    await check_objective_metrics(user_id, data, metrics)  # RG5
     return {**data.model_dump(exclude={"metrics"}), "metrics": metrics}
 
 

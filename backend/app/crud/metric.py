@@ -1,3 +1,5 @@
+import re
+
 from beanie import PydanticObjectId
 from beanie.operators import In
 
@@ -19,6 +21,11 @@ async def get_many(metric_ids: list[PydanticObjectId]) -> list[Metric]:
 
 async def get_by_names(names: list[str]) -> list[Metric]:
     return await Metric.find(In(Metric.name, names)).to_list()
+
+
+async def name_exists(name: str) -> bool:
+    """Vrai si une métrique porte déjà ce nom, sans tenir compte des majuscules."""
+    return await Metric.find_one({"name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}}) is not None
 
 
 async def save(metric: Metric) -> Metric:
