@@ -32,7 +32,7 @@ async def used_metric_names() -> set[str]:
 async def create_metric(user_id: PydanticObjectId, data: MetricCreate) -> Metric:
     """Crée une métrique personnelle. Son nom doit être libre, même parmi celles du catalogue."""
     _check_unit(data.kind, data.unit)
-    if await crud.get_by_names([data.name]):
+    if await crud.name_exists(data.name):
         raise HTTPException(status_code=409, detail=f"La métrique « {data.name} » existe déjà.")
     return await crud.save(Metric(name=data.name, unit=data.unit, kind=data.kind, user_id=user_id))
 

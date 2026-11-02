@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from beanie import PydanticObjectId
 
 from app.models import ExerciseLog, SportActivity
@@ -29,3 +31,18 @@ async def save(log: ExerciseLog) -> ExerciseLog:
 
 async def delete(log: ExerciseLog) -> None:
     await log.delete()
+
+
+async def list_in_period(
+    user_id: PydanticObjectId,
+    activity_id: PydanticObjectId,
+    start: datetime,
+    end: datetime,
+) -> list[ExerciseLog]:
+    """Séances de l'utilisateur sur cette activité, de `start` (inclus) à `end` (exclu)."""
+    return await ExerciseLog.find(
+        ExerciseLog.user_id == user_id,
+        ExerciseLog.activity_id == activity_id,
+        ExerciseLog.date >= start,
+        ExerciseLog.date < end,
+    ).to_list()

@@ -248,9 +248,9 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
 
 **Exemple** : Léa a l'objectif « 100 km en octobre » (Course, métrique Distance en km). Une séance de course le 14/10 sans métrique Distance est refusée. La même séance avec `{ "Distance", 8.2, "km" }` est acceptée. Une séance de natation le même jour reste libre.
 
-**Où et comment** : `services/exercise_log.py`, à la création et à la modification d'une séance. Réponse 422 avec un message qui nomme la métrique manquante.
+**Où et comment** : `services/exercise_log.py` (`check_objective_metrics()`), à la création et à la modification d'une séance. Réponse 422 avec un message qui nomme l'objectif et la métrique manquante. `GET /objectives/active?activity_id=…&day=…` renvoie les objectifs actifs, pour que le formulaire affiche le bandeau qui l'explique.
 
-**État** : à faire.
+**État** : fait (issue #35).
 
 ### RG6 : l'avancement ne compte que les séances de la période
 
@@ -327,3 +327,8 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
   - une sportive de démo, `lea.martin@demo.fr` / `demo12345`, avec 3 séances, 1 objectif et ses métriques suivies (course, musculation).
 - Le **catalogue des métriques** (Distance, Durée, Allure, Répétitions, Charge, Dénivelé positif, Distance natation, FC moyenne, Séries, Calories) est créé à **chaque démarrage** s'il manque, même dans une base déjà remplie.
 - Ces identifiants servent **uniquement en développement**.
+
+## Métriques personnalisées et statistiques (sprint 3)
+
+- **Métrique personnalisée (B12, #32)** : une métrique créée par un utilisateur reste **privée** (visible par lui seul). Elle partage l'espace de noms du catalogue : un nom déjà pris, quelle que soit la casse, est refusé (409). Un partage avec le catalogue commun reste une question au PO, à trancher avant de le construire.
+- **Statistiques (B11, #38)** : `GET /stats/metric?activity_id=…&metric=…&start=…&end=…` (3 derniers mois par défaut) renvoie, pour une activité et une période : le total par jour (graphique), le nombre de séances, le total, la moyenne **par séance**, le record (la valeur la plus **basse** pour une allure, la plus haute sinon) et la régularité (semaines, du lundi au dimanche, avec au moins une séance, sur le nombre de semaines de la période). Seules les séances de l'utilisateur, de l'activité et de la période comptent (RG6). Calculé dans `services/stats.py` à partir d'une seule requête indexée.

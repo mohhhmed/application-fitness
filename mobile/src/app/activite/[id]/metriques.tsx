@@ -110,6 +110,7 @@ export default function ActivityMetricsScreen() {
           />
         )}
 
+        <Button title="Voir les statistiques" variant="outline" onPress={() => router.push(`/activite/${id}/stats`)} />
         <Button title="Enregistrer" variant="accent" onPress={save} loading={saving} disabled={loading || saved} />
       </KeyboardAvoidingView>
     </SafeAreaView>
