@@ -5,7 +5,7 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { ACTIVITIES, actOf, createLog, updateLog } from '../api';
 import { RESSENTI, dateText, inputValue, metric, parseDay, toNum } from '../utils';
 import { Button, C, Chip, Field, Header, Screen } from '../ui';
-import { getTrackedMetrics } from '../services/metrics';
+import { createMetric, getMetrics, getTrackedMetrics, setTrackedMetrics } from '../services/metrics';
 
 // Métriques proposées par défaut, si l'utilisateur n'a pas encore choisi ses métriques suivies (carte B9).
 // Elles doivent exister dans le catalogue (GET /metrics).
@@ -42,6 +42,7 @@ export default function NewSession({ log, nav }) {
   const [note, setNote] = useState(log?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [mine, setMine] = useState(null); // formulaire « ma métrique » { name, unit } ; null = fermé
 
   const setF = (i, patch) => setFields((fs) => fs.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const add = (f) => setFields((fs) => [...fs, { ...f, value: '' }]);
@@ -62,6 +63,21 @@ export default function NewSession({ log, nav }) {
       };
     }, [act, log])
   );
+
+  // Crée une métrique personnelle, la suit pour cette activité (avec les champs déjà affichés) et ajoute son champ
+  const createMine = async () => {
+    setErr('');
+    try {
+      const created = await createMetric(mine.name.trim(), mine.unit.trim());
+      const all = [...(await getMetrics()), created];
+      const names = [...new Set(['Durée', ...fields.map((f) => f.name.trim()), created.name])];
+      await setTrackedMetrics(act._id, names.map((n) => all.find((m) => m.name === n)?.id).filter(Boolean));
+      add({ name: created.name, unit: created.unit });
+      setMine(null);
+    } catch (e) {
+      setErr(e.message);
+    }
+  };
 
   // RG2 : date future refusée (le serveur la refuse aussi)
   const day = parseDay(dateTxt);
@@ -153,6 +169,18 @@ export default function NewSession({ log, nav }) {
               />
             ))}
           </View>
+          <View style={st.chips}>
+            <Chip small label={mine ? 'Annuler' : '+ Ma métrique'} onPress={() => setMine(mine ? null : { name: '', unit: '' })} />
+          </View>
+          {mine && (
+            <View style={st.row}>
+              <Field style={st.half} label="Nom" value={mine.name} onChangeText={(name) => setMine({ ...mine, name })} placeholder="Ex. Pompes" />
+              <Field style={st.half} label="Unité" value={mine.unit} onChangeText={(unit) => setMine({ ...mine, unit })} placeholder="Ex. reps" />
+              <View style={st.chips}>
+                <Chip small label="Créer la métrique" on={!!(mine.name.trim() && mine.unit.trim())} onPress={() => mine.name.trim() && mine.unit.trim() && createMine()} />
+              </View>
+            </View>
+          )}
           {act.name === 'Musculation' && (
             <View style={st.chips}>
               {!fields.some((f) => f.name === 'Séries') && <Chip small label="+ Séries" onPress={() => add({ name: 'Séries', unit: 'séries' })} />}
