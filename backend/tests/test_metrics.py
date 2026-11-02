@@ -285,3 +285,29 @@ def test_owner_changes_his_unit_until_it_is_used(client: TestClient) -> None:
         if log:
             run(client, log.delete)
         delete_metric(client, created["id"])
+
+
+def test_catalog_tells_which_units_are_locked(client: TestClient) -> None:
+    login_as()
+    created = client.post("/metrics", json={"name": f"Verrou test {PydanticObjectId()}", "unit": "cm"}).json()
+    log = None
+    try:
+        assert created["unit_locked"] is False
+        listed = {metric["name"]: metric for metric in client.get("/metrics").json()}
+        assert listed[created["name"]]["unit_locked"] is False
+
+        log = run(
+            client,
+            ExerciseLog(
+                user_id=PydanticObjectId(),
+                activity_id=PydanticObjectId(),
+                date=datetime.now(timezone.utc),
+                metrics=[RecordedMetric(name=created["name"], value=3, unit="cm")],
+            ).insert,
+        )
+        listed = {metric["name"]: metric for metric in client.get("/metrics").json()}
+        assert listed[created["name"]]["unit_locked"] is True
+    finally:
+        if log:
+            run(client, log.delete)
+        delete_metric(client, created["id"])

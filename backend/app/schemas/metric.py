@@ -13,6 +13,7 @@ class MetricRead(BaseModel):
     name: str
     unit: str
     kind: MetricKind
+    unit_locked: bool = False  # RG9 : renseigné par GET /metrics, vrai dès qu'une séance utilise la métrique
     user_id: PydanticObjectId | None = None  # renseigné pour une métrique personnelle, vide pour le catalogue
 
 

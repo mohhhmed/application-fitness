@@ -24,6 +24,11 @@ async def list_metrics(user_id: PydanticObjectId) -> list[Metric]:
     return await crud.list_for_user(user_id)
 
 
+async def used_metric_names() -> set[str]:
+    """Noms des métriques dont l'unité est figée par des séances (RG9)."""
+    return await crud.used_names()
+
+
 async def create_metric(user_id: PydanticObjectId, data: MetricCreate) -> Metric:
     """Crée une métrique personnelle. Son nom doit être libre, même parmi celles du catalogue."""
     _check_unit(data.kind, data.unit)

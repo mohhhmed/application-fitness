@@ -6,6 +6,7 @@ export type Metric = {
   name: string;
   unit: string;
   kind: 'number' | 'integer' | 'duration' | 'pace';
+  unit_locked: boolean; // RG9 : des séances utilisent déjà cette unité, elle ne peut plus changer
   user_id: string | null; // renseigné pour une métrique personnelle, vide pour le catalogue
 };
 
