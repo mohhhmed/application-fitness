@@ -19,6 +19,7 @@ from app.schemas.admin import (
     AdminStats,
     AdminUserDetail,
     AdminUserPage,
+    AuditLogPage,
     UserStatusFilter,
 )
 from app.schemas.user import AdminUserUpdate
@@ -45,6 +46,17 @@ async def _get_user_or_404(user_id: PydanticObjectId) -> User:
 async def get_stats(period_days: int = Query(default=30, ge=7, le=365)) -> AdminStats:
     """Indicateurs agrégés sur la période : aucune donnée personnelle n'est renvoyée."""
     return await crud.get_stats(period_days)
+
+
+@stats_router.get("/audit", response_model=AuditLogPage, summary="Journal d'audit des actions d'administration")
+async def list_audit_logs(
+    target_id: PydanticObjectId | None = Query(default=None, description="Actions sur un compte (ou une activité) précis"),
+    action: AuditAction | None = Query(default=None),
+    skip: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> AuditLogPage:
+    """Qui a fait quoi, sur quoi et quand ; de la plus récente à la plus ancienne."""
+    return await crud.list_audit_logs(target_id, action, skip, limit)
 
 
 @router.get("", response_model=AdminUserPage, summary="Lister les utilisateurs")
