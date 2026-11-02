@@ -13,7 +13,8 @@ export function ScreenHeader({ step }: Props) {
   return (
     <View style={styles.wrapper}>
       <Pressable
-        onPress={() => router.back()}
+        // Ouvert depuis un lien (ex. réinitialisation) : pas d'écran précédent, on revient à la connexion
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/login'))}
         style={styles.back}
         accessibilityRole="button"
         accessibilityLabel="Retour"

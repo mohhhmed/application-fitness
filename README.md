@@ -114,6 +114,20 @@ Le premier lancement télécharge les images (quelques minutes). Ensuite :
 
 > **iPhone sans Mac ?** Aucun problème : avec Expo Go, on ne compile rien pour iOS, le code est envoyé directement au téléphone. Un Mac ne sera nécessaire que pour publier sur l'App Store (et on pourra alors utiliser le service de build en ligne d'Expo, EAS Build).
 
+### Tester « Mot de passe oublié » (B4)
+
+Il n'y a pas encore de service d'e-mail : en développement, le lien de réinitialisation est **écrit dans les logs du backend**.
+
+1. Dans l'app : *Connexion* → *Mot de passe oublié ?* → saisis l'e-mail d'un compte → *Envoyer le lien*.
+2. Récupère le lien :
+   ```bash
+   docker compose logs backend | grep "réinitialisation"
+   ```
+   Il ressemble à `exp://<HOST_IP>:8081/--/reset-password?token=...` et reste valable **30 minutes**, une seule fois.
+3. Ouvre ce lien sur le téléphone (colle-le dans Safari ou dans Expo Go → « Enter URL manually ») : l'écran *Nouveau mot de passe* s'affiche.
+
+> Pour brancher un vrai envoi d'e-mail, remplacer le corps de `send_reset_link` dans `backend/app/services/password_reset.py`.
+
 ## 4. Commandes utiles
 
 ```bash

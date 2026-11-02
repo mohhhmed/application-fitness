@@ -30,6 +30,12 @@ export const authApi = {
 
   logout: (refreshToken: string) => post<void>('/auth/logout', { refresh_token: refreshToken }),
 
+  // Mot de passe oublié (B4) : réponse identique que le compte existe ou non
+  forgotPassword: (email: string) => post<{ detail: string }>('/auth/forgot-password', { email }),
+
+  resetPassword: (token: string, password: string) =>
+    post<{ detail: string }>('/auth/reset-password', { token, password }),
+
   // Utilise le jeton enregistré par setToken() (voir lib/auth.tsx)
   me: () => api<User>('/users/me'),
 };
