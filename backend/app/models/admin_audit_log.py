@@ -13,11 +13,12 @@ class AuditAction(StrEnum):
     USER_REACTIVATED = "user.reactivated"
     USER_ROLE_CHANGED = "user.role_changed"
     USER_DELETED = "user.deleted"
+    USER_ARCHIVED = "user.archived"
+    USER_RESTORED = "user.restored"
     CATALOG_ACTIVITY_CREATED = "catalog.activity_created"
     CATALOG_ACTIVITY_UPDATED = "catalog.activity_updated"
     CATALOG_ACTIVITY_ARCHIVED = "catalog.activity_archived"
     CATALOG_METRIC_UPDATED = "catalog.metric_updated"
-
 
 class AdminAuditLog(Document):
     admin_id: PydanticObjectId

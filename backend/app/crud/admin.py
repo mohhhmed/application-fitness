@@ -159,19 +159,41 @@ def _row(user: User, summary: dict | None) -> dict:
 
 async def list_users(q: str | None, status: UserStatusFilter, skip: int, limit: int) -> AdminUserPage:
     filters: dict = {"role": Role.SPORTIF}
+
+    # Exclure les comptes archivés par défaut
+    if status == UserStatusFilter.ARCHIVED:
+        filters["archived_at"] = {"$ne": None}
+    else:
+        filters["archived_at"] = None
+
     if q and q.strip():
         pattern = {"$regex": re.escape(q.strip()), "$options": "i"}
-        filters["$or"] = [{"first_name": pattern}, {"last_name": pattern}, {"email": pattern}]
-    if status != UserStatusFilter.ALL:
-        filters["is_active"] = status == UserStatusFilter.ACTIVE
+        filters["$or"] = [
+            {"first_name": pattern},
+            {"last_name": pattern},
+            {"email": pattern},
+        ]
 
-    # Beanie : skip/limit modifient la requête, le total se compte donc sur une requête séparée
+    if status == UserStatusFilter.ACTIVE:
+        filters["is_active"] = True
+    elif status == UserStatusFilter.DISABLED:
+        filters["is_active"] = False
+
     users = await User.find(filters).sort(-User.created_at).skip(skip).limit(limit).to_list()
+
     summaries = await _session_summaries([user.id for user in users])
+
     return AdminUserPage(
-        items=[AdminUserRow(**_row(user, summaries.get(user.id))) for user in users],
+        items=[
+            AdminUserRow(**_row(user, summaries.get(user.id)))
+            for user in users
+        ],
         total=await User.find(filters).count(),
-        disabled_total=await User.find(User.role == Role.SPORTIF, User.is_active == False).count(),  # noqa: E712
+        disabled_total=await User.find(
+            User.role == Role.SPORTIF,
+            User.is_active == False,  # noqa: E712
+            User.archived_at == None,  # noqa: E711
+        ).count(),
         skip=skip,
         limit=limit,
     )

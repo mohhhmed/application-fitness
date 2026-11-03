@@ -46,6 +46,7 @@ class UserStatusFilter(StrEnum):
     ALL = "all"
     ACTIVE = "active"
     DISABLED = "disabled"
+    ARCHIVED = "archived"
 
 
 class AdminUserRow(BaseModel):

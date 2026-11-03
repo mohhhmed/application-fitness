@@ -118,10 +118,10 @@ def test_role_change_is_recorded_with_details(client: TestClient, athlete: User)
     assert entry["details"] == "sportif → admin"
 
 
-def test_deletion_is_recorded_and_stays_readable(client: TestClient, athlete: User) -> None:
+def test_archiving_is_recorded_and_stays_readable(client: TestClient, athlete: User) -> None:
     assert client.delete(f"/admin/users/{athlete.id}").status_code == 204
     [entry] = journal(client, athlete)["items"]
-    assert entry["action"] == "user.deleted"
+    assert entry["action"] == "user.archived"
     assert entry["target_label"] == athlete.email  # le compte n'existe plus, le libellé reste
 
 

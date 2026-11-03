@@ -5,14 +5,12 @@ B30 vue globale (agrégats anonymes), B31 liste des utilisateurs, B33 détail et
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from datetime import datetime, timezone
 
 from app.core.deps import require_admin
 from app.crud import admin as crud
 from app.models.admin_audit_log import AuditAction
-from app.models.exercise_log import ExerciseLog
-from app.models.objective import Objective
 from app.models.refresh_token import RefreshToken
-from app.models.sport_activity import SportActivity
 from app.models.user import User
 from app.schemas.admin import (
     AdminSessionPage,
@@ -101,49 +99,129 @@ async def list_user_sessions(
 @router.patch(
     "/{user_id}",
     response_model=AdminUserDetail,
-    summary="Activer / désactiver un compte, changer son rôle",
-    responses={400: {"description": "Action sur son propre compte"}, 404: {"description": "Utilisateur introuvable"}},
+    summary="Activer / désactiver / restaurer un compte, changer son rôle",
+    responses={
+        400: {"description": "Action invalide sur le compte"},
+        404: {"description": "Utilisateur introuvable"},
+    },
 )
+
 async def update_user(
     user_id: PydanticObjectId,
     body: AdminUserUpdate,
     admin: User = Depends(require_admin),
 ) -> AdminUserDetail:
-    """Un compte désactivé ne peut plus se connecter et ses sessions en cours sont fermées."""
+    """Modifier, désactiver ou restaurer un compte utilisateur."""
     if user_id == admin.id:
         raise _SELF_FORBIDDEN
+
     user = await _get_user_or_404(user_id)
-    # Seuls les vrais changements sont appliqués et tracés (désactiver un compte déjà désactivé : rien)
+
     events: list[tuple[AuditAction, str | None]] = []
-    if body.role is not None and body.role != user.role:
-        events.append((AuditAction.USER_ROLE_CHANGED, f"{user.role} → {body.role}"))
-        user.role = body.role
-    if body.is_active is not None and body.is_active != user.is_active:
-        events.append((AuditAction.USER_REACTIVATED if body.is_active else AuditAction.USER_DEACTIVATED, None))
-        user.is_active = body.is_active
-    if events:
+
+    # Restauration d'un compte archivé
+    if body.archived is False:
+        if user.archived_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Ce compte n'est pas archivé",
+            )
+
+        user.archived_at = None
+        user.is_active = True
+        events.append((AuditAction.USER_RESTORED, None))
+
         await user.save()
-    if body.is_active is False:
-        await RefreshToken.find(RefreshToken.user_id == user.id).update({"$set": {"revoked": True}})
+
+        await RefreshToken.find(
+            RefreshToken.user_id == user.id
+        ).update({"$set": {"revoked": True}})
+
+    # Archivage via PATCH non autorisé : utiliser DELETE
+    elif body.archived is True:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Utilisez DELETE pour archiver un compte",
+        )
+
+    else:
+        if user.archived_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Impossible de modifier un compte archivé sans le restaurer",
+            )
+
+        if body.role is not None and body.role != user.role:
+            events.append(
+                (AuditAction.USER_ROLE_CHANGED, f"{user.role} → {body.role}")
+            )
+            user.role = body.role
+
+        if body.is_active is not None and body.is_active != user.is_active:
+            action = (
+                AuditAction.USER_REACTIVATED
+                if body.is_active
+                else AuditAction.USER_DEACTIVATED
+            )
+            events.append((action, None))
+            user.is_active = body.is_active
+
+        if events:
+            await user.save()
+
+        if body.is_active is False:
+            await RefreshToken.find(
+                RefreshToken.user_id == user.id
+            ).update({"$set": {"revoked": True}})
+
     for action, details in events:
-        await record_admin_action(admin, action, "user", user.id, user.email, details)
+        await record_admin_action(
+            admin, action, "user", user.id, user.email, details
+        )
+
     return await crud.get_user_detail(user)
 
 
 @router.delete(
     "/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Supprimer définitivement un compte et ses données",
-    responses={400: {"description": "Action sur son propre compte"}, 404: {"description": "Utilisateur introuvable"}},
+    summary="Archiver un compte utilisateur",
+    responses={
+        400: {"description": "Action sur son propre compte"},
+        404: {"description": "Utilisateur introuvable"},
+    },
 )
-async def delete_user(user_id: PydanticObjectId, admin: User = Depends(require_admin)) -> None:
-    """Supprime le compte, ses séances, objectifs, activités personnelles et jetons."""
+
+async def delete_user(
+    user_id: PydanticObjectId,
+    admin: User = Depends(require_admin),
+) -> None:
+    """Archive le compte sans supprimer ses données."""
     if user_id == admin.id:
         raise _SELF_FORBIDDEN
+
     user = await _get_user_or_404(user_id)
-    # Tracé avant la suppression : l'e-mail reste lisible dans le journal (aucune donnée de santé)
-    await record_admin_action(admin, AuditAction.USER_DELETED, "user", user.id, user.email)
-    for model in (ExerciseLog, Objective, RefreshToken):
-        await model.find(model.user_id == user.id).delete()
-    await SportActivity.find(SportActivity.user_id == user.id).delete()
-    await user.delete()
+
+    if user.archived_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ce compte est déjà archivé",
+        )
+
+    user.archived_at = datetime.now(timezone.utc)
+    user.is_active = False
+    await user.save()
+
+    # Révoquer tous les refresh tokens du compte
+    await RefreshToken.find(
+        RefreshToken.user_id == user.id
+    ).update({"$set": {"revoked": True}})
+
+    # Enregistrer l'action dans le journal d'audit
+    await record_admin_action(
+        admin,
+        AuditAction.USER_ARCHIVED,
+        "user",
+        user.id,
+        user.email,
+    )

@@ -20,6 +20,7 @@ class User(Document):
     health_data_consent: bool = False
     role: Role = Role.SPORTIF
     is_active: bool = True
+    archived_at: datetime | None = None
 
     # Profil sportif
     birth_date: date | None = None
