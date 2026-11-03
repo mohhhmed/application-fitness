@@ -18,5 +18,5 @@ export default function ActivitiesPage() {
     else if (name === "profile") router.push("/welcome");
   };
 
-  return <Activities nav={nav} />;
+  return <Activities nav={nav} userId={user.id} />;
 }

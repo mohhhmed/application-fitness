@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { MaterialCommunityIcons as Icon } from "@expo/vector-icons";
+import * as SecureStore from "expo-secure-store";
 
 import { Screen, Header, IconBox, Field, Button, C, ICON } from "../ui";
 import {
@@ -21,7 +22,7 @@ import {
   archiveActivity,
 } from "../services/activities";
 
-const TABS = ["Mes activités", "Catalogue", "Archivées"];
+const TABS = ["Mes activités", "Archivées"];
 
 const TabBar = ({ onJournal, onAdd, onProfile }) => (
   <View style={st.tabs}>
@@ -51,7 +52,7 @@ const TabBar = ({ onJournal, onAdd, onProfile }) => (
   </View>
 );
 
-export default function Activities({ nav }) {
+export default function Activities({ nav, userId }) {
   const [tab, setTab] = useState("Mes activités");
   const [activities, setActivities] = useState([]);
   const [archived, setArchived] = useState([]);
@@ -59,6 +60,15 @@ export default function Activities({ nav }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [archiveUnavailable, setArchiveUnavailable] = useState(false);
+
+  // Activités du catalogue choisies parmi les suggestions : gardées sur l'appareil, pour chaque utilisateur
+  const [adopted, setAdopted] = useState([]);
+  const adoptedKey = `adopted-activities-${userId}`;
+  useEffect(() => {
+    SecureStore.getItemAsync(adoptedKey)
+      .then((value) => setAdopted(JSON.parse(value ?? "[]")))
+      .catch(() => {});
+  }, [adoptedKey]);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -108,15 +118,19 @@ export default function Activities({ nav }) {
     }, [load]),
   );
 
-  const personal = activities.filter((a) => a.user_id !== null);
   const catalogue = activities.filter((a) => a.user_id === null);
+  const mine = activities.filter(
+    (a) => a.user_id !== null || adopted.includes(a.id),
+  );
+  const suggestions = catalogue.filter((a) => !adopted.includes(a.id));
 
-  const visibleActivities =
-    tab === "Mes activités"
-      ? personal
-      : tab === "Catalogue"
-        ? catalogue
-        : archived;
+  const visibleActivities = tab === "Mes activités" ? mine : archived;
+
+  const adopt = (activity) => {
+    const next = [...adopted, activity.id];
+    setAdopted(next);
+    SecureStore.setItemAsync(adoptedKey, JSON.stringify(next)).catch(() => {});
+  };
 
   const openCreate = () => {
     setEditing(null);
@@ -296,10 +310,8 @@ export default function Activities({ nav }) {
             <Icon name="heart-pulse" size={30} color={C.mute} />
             <Text style={st.emptyText}>
               {tab === "Mes activités"
-                ? "Vous n’avez pas encore créé d’activité personnelle."
-                : tab === "Catalogue"
-                  ? "Aucune activité disponible dans le catalogue."
-                  : "Aucune activité archivée."}
+                ? "Aucune activité pour le moment : cochez-en parmi les suggestions."
+                : "Aucune activité archivée."}
             </Text>
           </View>
         ) : (
@@ -308,18 +320,31 @@ export default function Activities({ nav }) {
           )
         )}
 
-        {tab === "Mes activités" && !loading && !error && (
-          <View style={st.suggestions}>
-            <Text style={st.suggestionTitle}>Suggestions du catalogue</Text>
-            {catalogue.slice(0, 3).map((activity) => (
-              <View key={activity.id} style={st.suggestionRow}>
-                <IconBox name={ICON[activity.name]} size={40} />
-                <Text style={st.suggestionName}>{activity.name}</Text>
-                <Icon name="check-circle-outline" size={21} color={C.mute} />
-              </View>
-            ))}
-          </View>
-        )}
+        {tab === "Mes activités" &&
+          !loading &&
+          !error &&
+          suggestions.length > 0 && (
+            <View style={st.suggestions}>
+              <Text style={st.suggestionTitle}>Suggestions</Text>
+              {suggestions.map((activity) => (
+                <View key={activity.id} style={st.suggestionRow}>
+                  <IconBox name={ICON[activity.name]} size={40} />
+                  <Text style={st.suggestionName}>{activity.name}</Text>
+                  <Pressable
+                    onPress={() => adopt(activity)}
+                    hitSlop={10}
+                    accessibilityLabel={`Ajouter ${activity.name} à mes activités`}
+                  >
+                    <Icon
+                      name="check-circle-outline"
+                      size={24}
+                      color={C.ink}
+                    />
+                  </Pressable>
+                </View>
+              ))}
+            </View>
+          )}
       </ScrollView>
 
       <TabBar
