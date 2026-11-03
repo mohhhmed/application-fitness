@@ -1,3 +1,4 @@
+from app.models.admin_audit_log import AdminAuditLog, AuditAction
 from app.models.exercise_log import ExerciseLog, RecordedMetric
 from app.models.metric import Metric, TrackedMetrics
 from app.models.objective import Objective, ObjectiveMetric
@@ -16,10 +17,13 @@ ALL_MODELS = [
     PasswordResetToken,
     Metric,
     TrackedMetrics,
+    AdminAuditLog,
 ]
 
 __all__ = [
     "ALL_MODELS",
+    "AdminAuditLog",
+    "AuditAction",
     "ExerciseLog",
     "Metric",
     "Objective",

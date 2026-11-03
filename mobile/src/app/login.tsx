@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -48,7 +49,12 @@ export default function LoginScreen() {
         <TextField label="E-mail" value={email} onChangeText={setEmail} keyboardType="email-address" />
         <View style={styles.passwordBlock}>
           <TextField label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry />
-          {error ? <Text style={styles.error}>⚠ {error}</Text> : null}
+          {error ? (
+            <View style={styles.errorRow}>
+              <Icon name="alert-circle-outline" size={16} color={colors.danger} />
+              <Text style={styles.error}>{error}</Text>
+            </View>
+          ) : null}
           <Link
             href={{ pathname: '/forgot-password', params: email.trim() ? { email: email.trim() } : {} }}
             style={styles.forgot}
@@ -78,7 +84,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 30, fontWeight: '800', color: colors.text },
   subtitle: { fontSize: 14, color: colors.textMuted },
   passwordBlock: { gap: spacing(2) },
-  error: { fontSize: 13, color: colors.danger },
+  errorRow: { flexDirection: 'row', alignItems: 'center', gap: spacing(1.5) },
+  error: { flex: 1, fontSize: 13, color: colors.danger },
   forgot: { fontSize: 13, fontWeight: '600', color: colors.text, textAlign: 'right' },
   link: { fontWeight: '700', color: colors.text },
   footer: { marginTop: 'auto', gap: spacing(4) },

@@ -6,16 +6,17 @@ import { actOf, history, loadActivities } from '../api';
 import { RESSENTI, dayLabel, metric, monthLabel, num, summary } from '../utils';
 import { C, Chip, ICON, IconBox, Screen } from '../ui';
 
-const TABS = [['Accueil', 'home-outline'], ['Journal', 'format-list-bulleted'], null, ['Objectifs', 'bullseye'], ['Profil', 'account-outline']];
+const TABS = [['Accueil', 'home-outline'], ['Activités', 'heart-pulse'], null, ['Objectifs', 'bullseye'], ['Profil', 'account-outline']];
 
-function TabBar({ onAdd, onProfile }) {
+function TabBar({ onAdd, onActivities, onProfile }) {
+  const press = { Activités: onActivities, Profil: onProfile };
   return (
     <View style={st.tabs}>
       {TABS.map((t) =>
         t ? (
-          <Pressable key={t[0]} style={st.tab} onPress={t[0] === 'Profil' ? onProfile : undefined}>
-            <Icon name={t[1]} size={26} color={t[0] === 'Journal' ? C.ink : C.mute} />
-            <Text style={[st.tabTxt, t[0] === 'Journal' && { color: C.ink, fontWeight: '700' }]}>{t[0]}</Text>
+          <Pressable key={t[0]} style={st.tab} onPress={press[t[0]]}>
+            <Icon name={t[1]} size={26} color={t[0] === 'Accueil' ? C.ink : C.mute} />
+            <Text style={[st.tabTxt, t[0] === 'Accueil' && { color: C.ink, fontWeight: '700' }]}>{t[0]}</Text>
           </Pressable>
         ) : (
           <Pressable key="add" style={st.add} onPress={onAdd}>
@@ -138,7 +139,7 @@ export default function Journal({ nav }) {
         ))}
       </ScrollView>
 
-      <TabBar onAdd={() => nav('new')} onProfile={() => nav('profile')} />
+      <TabBar onAdd={() => nav('new')} onActivities={() => nav('activities')} onProfile={() => nav('profile')} />
     </Screen>
   );
 }

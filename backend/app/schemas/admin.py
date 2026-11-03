@@ -6,6 +6,7 @@ from enum import StrEnum
 from beanie import PydanticObjectId
 from pydantic import BaseModel, EmailStr
 
+from app.models.admin_audit_log import AuditAction
 from app.models.exercise_log import RecordedMetric
 from app.models.user import Role
 
@@ -92,6 +93,28 @@ class AdminSession(BaseModel):
 
 class AdminSessionPage(BaseModel):
     items: list[AdminSession]
+    total: int
+    skip: int
+    limit: int
+
+
+# --- Journal d'audit (B34) -----------------------------------------------------------------
+
+
+class AuditLogOut(BaseModel):
+    id: PydanticObjectId
+    admin_id: PydanticObjectId
+    admin_email: str
+    action: AuditAction
+    target_type: str
+    target_id: PydanticObjectId | None
+    target_label: str | None
+    details: str | None
+    created_at: datetime
+
+
+class AuditLogPage(BaseModel):
+    items: list[AuditLogOut]
     total: int
     skip: int
     limit: int
