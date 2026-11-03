@@ -54,3 +54,7 @@ def hash_refresh_token(token: str) -> str:
 
 def refresh_token_expiry() -> datetime:
     return datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_expire_days)
+
+
+def password_reset_expiry() -> datetime:
+    return datetime.now(timezone.utc) + timedelta(minutes=settings.password_reset_expire_minutes)

@@ -311,3 +311,7 @@ def test_catalog_tells_which_units_are_locked(client: TestClient) -> None:
         if log:
             run(client, log.delete)
         delete_metric(client, created["id"])
+
+
+def test_personal_metric_duplicate_ignores_case(client: TestClient) -> None:
+    assert client.post("/metrics", json={"name": "distance", "unit": "km"}).status_code == 409

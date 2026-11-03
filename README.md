@@ -114,6 +114,31 @@ Le premier lancement télécharge les images (quelques minutes). Ensuite :
 
 > **iPhone sans Mac ?** Aucun problème : avec Expo Go, on ne compile rien pour iOS, le code est envoyé directement au téléphone. Un Mac ne sera nécessaire que pour publier sur l'App Store (et on pourra alors utiliser le service de build en ligne d'Expo, EAS Build).
 
+### Tester « Mot de passe oublié » (B4)
+
+Le lien de réinitialisation (valable **30 minutes**, une seule fois) est envoyé **par e-mail** si Gmail est configuré, sinon il est **écrit dans les logs du backend**.
+
+**Avec e-mail (Gmail)** — dans `.env` :
+
+```
+SMTP_USER=ton.compte@gmail.com
+SMTP_PASSWORD=xxxxxxxxxxxxxxxx   # mot de passe d'application (16 caractères), pas ton mot de passe Google
+MAIL_FROM=Chiron Track <ton.compte@gmail.com>
+```
+
+Pour obtenir le mot de passe d'application : compte Google → *Sécurité* → activer la *Validation en 2 étapes* → *Mots de passe d'application*. Puis `docker compose up -d backend`.
+
+1. Dans l'app : *Connexion* → *Mot de passe oublié ?* → saisis l'e-mail d'un compte → *Envoyer le lien*.
+2. Ouvre l'e-mail **sur le téléphone** (même Wi-Fi que l'ordinateur) et touche *Choisir un nouveau mot de passe* : une page de l'API (`http://<HOST_IP>:8000/auth/reset-password/open`) ouvre l'écran *Nouveau mot de passe* dans Expo Go.
+
+**Sans e-mail** : récupère le lien dans les logs, puis colle-le dans Safari ou dans Expo Go → « Enter URL manually » :
+
+```bash
+docker compose logs backend | grep "réinitialisation"
+```
+
+> Les clients mail ne rendent pas cliquables les liens `exp://` : c'est pour ça que l'e-mail passe par une page http de l'API qui redirige vers l'app.
+
 ## 4. Commandes utiles
 
 ```bash
