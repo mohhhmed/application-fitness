@@ -16,6 +16,13 @@ class UserOut(BaseModel):
     is_active: bool
 
 
+def check_password_rules(value: str) -> str:
+    """Règle commune (inscription, réinitialisation) : la longueur est contrôlée par Field."""
+    if not any(c.isdigit() for c in value):
+        raise ValueError("Le mot de passe doit contenir au moins un chiffre")
+    return value
+
+
 class RegisterRequest(BaseModel):
     email: EmailStr
     first_name: str = Field(min_length=1, max_length=50)
@@ -25,9 +32,7 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def password_must_contain_digit(cls, value: str) -> str:
-        if not any(c.isdigit() for c in value):
-            raise ValueError("Le mot de passe doit contenir au moins un chiffre")
-        return value
+        return check_password_rules(value)
 
     @field_validator("health_data_consent")
     @classmethod

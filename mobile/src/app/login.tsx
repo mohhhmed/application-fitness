@@ -49,7 +49,12 @@ export default function LoginScreen() {
         <View style={styles.passwordBlock}>
           <TextField label="Mot de passe" value={password} onChangeText={setPassword} secureTextEntry />
           {error ? <Text style={styles.error}>⚠ {error}</Text> : null}
-          <Text style={styles.forgot}>Mot de passe oublié ?</Text>
+          <Link
+            href={{ pathname: '/forgot-password', params: email.trim() ? { email: email.trim() } : {} }}
+            style={styles.forgot}
+          >
+            Mot de passe oublié ?
+          </Link>
         </View>
 
         <View style={styles.footer}>
