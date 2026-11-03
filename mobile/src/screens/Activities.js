@@ -201,7 +201,11 @@ export default function Activities({ nav }) {
   };
 
   const renderActivity = (activity, personalActivity) => (
-    <View key={activity.id} style={st.activityCard}>
+    <Pressable
+      key={activity.id}
+      style={st.activityCard}
+      onPress={() => tab !== "Archivées" && nav("stats", activity)}
+    >
       <IconBox name={ICON[activity.name]} size={48} />
 
       <View style={st.activityInfo}>
@@ -228,7 +232,11 @@ export default function Activities({ nav }) {
           </Pressable>
         </View>
       )}
-    </View>
+
+      {tab !== "Archivées" && (
+        <Icon name="chevron-right" size={22} color={C.mute} />
+      )}
+    </Pressable>
   );
 
   return (
