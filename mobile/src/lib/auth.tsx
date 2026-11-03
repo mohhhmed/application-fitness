@@ -4,7 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 import { setToken, setTokenRefresher } from '../services/api';
-import { authApi, type TokenPair, type User } from './api';
+import { authApi, updateProfile, type ProfileUpdate, type TokenPair, type User } from './api';
 
 const KEYS = { access: 'access_token', refresh: 'refresh_token' } as const;
 
@@ -14,6 +14,7 @@ type AuthState = {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (input: { email: string; firstName: string; password: string; consent: boolean }) => Promise<void>;
   signOut: () => Promise<void>;
+  saveProfile: (input: ProfileUpdate) => Promise<void>;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -92,8 +93,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const saveProfile = useCallback(async (input: ProfileUpdate) => {
+    setUser(await updateProfile(input));
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, loading, signIn, signUp, signOut }}>
+    <AuthContext.Provider value={{ user, loading, signIn, signUp, signOut, saveProfile }}>
       {children}
     </AuthContext.Provider>
   );

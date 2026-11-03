@@ -1,5 +1,7 @@
 """Schémas Pydantic d'entrée/sortie pour les utilisateurs."""
 
+from datetime import date
+
 from beanie import PydanticObjectId
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
@@ -12,6 +14,11 @@ class UserOut(BaseModel):
     id: PydanticObjectId
     email: EmailStr
     first_name: str | None = None
+    birth_date: date | None = None
+    sex: str | None = None
+    height: float | None = None
+    weight: float | None = None
+    level: str | None = None
     role: Role
     is_active: bool
 
@@ -45,7 +52,32 @@ class RegisterRequest(BaseModel):
 class UserUpdate(BaseModel):
     """Champs modifiables par l'utilisateur sur son propre profil."""
 
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
     email: EmailStr | None = None
+    birth_date: date | None = None
+    sex: str | None = Field(default=None, min_length=1, max_length=30)
+    height: float | None = Field(default=None, ge=30, le=300, allow_inf_nan=False, description="Taille en cm")
+    weight: float | None = Field(default=None, ge=1, le=700, allow_inf_nan=False, description="Poids en kg")
+    level: str | None = Field(default=None, min_length=1, max_length=50)
+
+    @field_validator("birth_date")
+    @classmethod
+    def validate_birth_date(cls, value: date | None) -> date | None:
+        if value is None:
+            return value
+        today = date.today()
+        age = today.year - value.year - ((today.month, today.day) < (value.month, value.day))
+        if value > today or age > 120:
+            raise ValueError("La date de naissance doit être passée et correspondre à un âge de 120 ans maximum")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def email_cannot_be_cleared(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("L'adresse e-mail ne peut pas être vide")
+        return value
 
 
 class AdminUserUpdate(BaseModel):
@@ -53,3 +85,4 @@ class AdminUserUpdate(BaseModel):
 
     role: Role | None = None
     is_active: bool | None = None
+    archived: bool | None = None

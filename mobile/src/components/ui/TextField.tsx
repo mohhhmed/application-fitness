@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
@@ -7,10 +8,11 @@ type Props = TextInputProps & {
   label: string;
   hint?: string;
   error?: string;
+  suffix?: string;
 };
 
 /** Champ de formulaire avec label, œil pour les mots de passe, hint et erreur. */
-export function TextField({ label, hint, error, secureTextEntry, style, ...inputProps }: Props) {
+export function TextField({ label, hint, error, suffix, secureTextEntry, style, ...inputProps }: Props) {
   const [hidden, setHidden] = useState(!!secureTextEntry);
 
   return (
@@ -18,15 +20,17 @@ export function TextField({ label, hint, error, secureTextEntry, style, ...input
       <Text style={styles.label}>{label}</Text>
       <View style={styles.inputRow}>
         <TextInput
+          accessibilityLabel={label}
           {...inputProps}
           secureTextEntry={hidden}
           placeholderTextColor={colors.textMuted}
           style={styles.input}
           autoCapitalize="none"
         />
+        {suffix ? <Text style={styles.hint}>{suffix}</Text> : null}
         {secureTextEntry !== undefined && (
           <Pressable onPress={() => setHidden((h) => !h)} hitSlop={12} accessibilityLabel="Afficher le mot de passe">
-            <Text style={styles.eye}>{hidden ? '👁' : '🚫'}</Text>
+            <Icon name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={colors.textMuted} />
           </Pressable>
         )}
       </View>
@@ -48,7 +52,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing(4),
   },
   input: { flex: 1, height: 52, fontSize: 16, color: colors.text },
-  eye: { fontSize: 16 },
   hint: { fontSize: 12, color: colors.textMuted },
   error: { fontSize: 12, color: colors.danger },
 });
