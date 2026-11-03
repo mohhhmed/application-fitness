@@ -1,27 +1,24 @@
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, StyleSheet, Switch, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
-import { Button } from '../../../components/ui/Button';
-import { ScreenHeader } from '../../../components/ui/ScreenHeader';
-import { colors, radius, spacing } from '../../../lib/theme';
 import { ApiError } from '../../../services/api';
-import { getMetrics, getTrackedMetrics, setTrackedMetrics, type Metric } from '../../../services/metrics';
+import { createMetric, getMetrics, getTrackedMetrics, setTrackedMetrics, type Metric } from '../../../services/metrics';
+import { Button, C, Field, Header, Screen } from '../../../ui';
 
 // Écran « métriques suivies » d'une activité (route "/activite/<id>/metriques"), pour l'utilisateur connecté.
-// Maquette : docs/maquettes/2-seances-activites.png, section « MÉTRIQUES SUIVIES ».
+// Maquette : docs/maquettes/2-seances-activites.png, écran « Nouvelle activité » (MÉTRIQUES SUIVIES, NOUVELLE MÉTRIQUE).
 export default function ActivityMetricsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [catalog, setCatalog] = useState<Metric[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
+  const [name, setName] = useState('');
+  const [unit, setUnit] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const backTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     Promise.all([getMetrics(), getTrackedMetrics(id)])
@@ -31,7 +28,6 @@ export default function ActivityMetricsScreen() {
       })
       .catch((e: ApiError) => setError(e.message))
       .finally(() => setLoading(false));
-    return () => clearTimeout(backTimer.current);
   }, [id]);
 
   const toggle = (metricId: string) =>
@@ -39,14 +35,18 @@ export default function ActivityMetricsScreen() {
       current.includes(metricId) ? current.filter((item) => item !== metricId) : [...current, metricId],
     );
 
-  // Enregistre, puis revient au formulaire de séance (il recharge ses champs au retour)
+  // Enregistre (en créant d'abord la nouvelle métrique si elle est saisie), puis revient au formulaire de séance
   const save = async () => {
     setError(null);
     setSaving(true);
     try {
-      await setTrackedMetrics(id, selected);
-      setSaved(true);
-      backTimer.current = setTimeout(() => router.back(), 700);
+      let ids = selected;
+      if (name.trim() || unit.trim()) {
+        const created = await createMetric(name.trim(), unit.trim());
+        ids = [...ids, created.id];
+      }
+      await setTrackedMetrics(id, ids);
+      router.back();
     } catch (e) {
       setError((e as ApiError).message);
       setSaving(false);
@@ -54,92 +54,83 @@ export default function ActivityMetricsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScreenHeader />
-        <Text style={styles.title}>Métriques suivies</Text>
-
+    <Screen>
+      <Header title="Métriques suivies" icon="chevron-left" onPress={() => router.back()} />
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         {error && (
-          <View style={[styles.banner, styles.bannerError]}>
-            <Icon name="alert-circle-outline" size={18} color={colors.danger} />
-            <Text style={[styles.bannerText, { color: colors.danger }]}>{error}</Text>
-          </View>
-        )}
-        {saved && (
-          <View style={[styles.banner, styles.bannerOk]}>
-            <Icon name="check-circle-outline" size={18} color={colors.dark} />
-            <Text style={styles.bannerText}>Métriques enregistrées</Text>
+          <View style={styles.error}>
+            <Icon name="alert-circle" size={20} color={C.ink} />
+            <Text style={styles.errorText}>{error}</Text>
           </View>
         )}
 
         {loading ? (
-          <ActivityIndicator style={styles.loader} color={colors.dark} />
+          <ActivityIndicator style={styles.flex} color={C.ink} />
         ) : (
-          <FlatList
-            data={catalog}
-            keyExtractor={(metric) => metric.id}
-            keyboardShouldPersistTaps="handled"
-            ListHeaderComponent={
-              <View style={styles.sectionHead}>
-                <Text style={styles.section}>MÉTRIQUES SUIVIES</Text>
-                <Text style={styles.count}>
-                  {selected.length} sur {catalog.length}
-                </Text>
-              </View>
-            }
-            renderItem={({ item }) => (
-              <View style={styles.row}>
-                <View style={styles.rowText}>
-                  <Text style={styles.name}>{item.name}</Text>
-                  <Text style={styles.unit}>{item.unit}</Text>
-                </View>
-                {item.unit_locked && (
-                  <View style={styles.lock}>
-                    <Icon name="lock-outline" size={14} color={colors.textMuted} />
-                    <Text style={styles.lockText}>unité figée</Text>
+          <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+            <View style={styles.sectionHead}>
+              <Text style={styles.caps}>MÉTRIQUES SUIVIES</Text>
+              <Text style={styles.hint}>
+                {selected.length} sur {catalog.length}
+              </Text>
+            </View>
+            <View style={styles.card}>
+              {catalog.map((item, index) => (
+                <View key={item.id} style={[styles.row, index > 0 && styles.rowLine]}>
+                  <View style={styles.flex}>
+                    <Text style={styles.metricName}>{item.name}</Text>
+                    <Text style={styles.hint}>{item.user_id ? `${item.unit} · personnalisée` : item.unit}</Text>
                   </View>
-                )}
-                <Switch
-                  value={selected.includes(item.id)}
-                  onValueChange={() => toggle(item.id)}
-                  trackColor={{ false: colors.border, true: colors.accent }}
-                  thumbColor="#FFF"
-                />
-              </View>
-            )}
-          />
+                  {item.unit_locked && (
+                    <View style={styles.lock}>
+                      <Icon name="lock-outline" size={14} color={C.mute} />
+                      <Text style={styles.hint}>unité figée</Text>
+                    </View>
+                  )}
+                  <Switch
+                    value={selected.includes(item.id)}
+                    onValueChange={() => toggle(item.id)}
+                    trackColor={{ false: C.soft, true: C.ink }}
+                    thumbColor={selected.includes(item.id) ? C.lime : '#FFF'}
+                    ios_backgroundColor={C.soft}
+                  />
+                </View>
+              ))}
+            </View>
+
+            <Text style={[styles.caps, styles.newHead]}>NOUVELLE MÉTRIQUE</Text>
+            <View style={styles.newRow}>
+              <Field style={styles.nameField} label="Nom" value={name} onChangeText={setName} placeholder="ex. Gainage latéral" suffix={undefined} error={false} />
+              <Field style={styles.unitField} label="Unité" value={unit} onChangeText={setUnit} placeholder="ex. s" suffix={undefined} error={false} />
+            </View>
+            <Text style={styles.hint}>L&apos;unité ne pourra plus être modifiée une fois des données saisies.</Text>
+          </ScrollView>
         )}
 
-        <Button title="Voir les statistiques" variant="outline" onPress={() => router.push(`/activite/${id}/stats`)} />
-        <Button title="Enregistrer" variant="accent" onPress={save} loading={saving} disabled={loading || saved} />
+        <View style={styles.foot}>
+          <Button label={saving ? 'Enregistrement…' : 'Enregistrer'} disabled={loading || saving} outline={false} onPress={save} />
+        </View>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.background },
-  container: { flex: 1, paddingHorizontal: spacing(6), paddingTop: spacing(4), paddingBottom: spacing(4), gap: spacing(4) },
-  title: { fontSize: 28, fontWeight: '700', color: colors.text },
-  loader: { flex: 1 },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing(2) },
-  section: { fontSize: 11, letterSpacing: 1.2, fontWeight: '600', color: colors.textMuted },
-  count: { fontSize: 12, color: colors.textMuted },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing(3),
-    paddingVertical: spacing(3),
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  rowText: { flex: 1 },
-  name: { fontSize: 16, fontWeight: '600', color: colors.text },
-  unit: { fontSize: 12, color: colors.textMuted },
-  lock: { flexDirection: 'row', alignItems: 'center', gap: spacing(1) },
-  lockText: { fontSize: 12, color: colors.textMuted },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: spacing(2), padding: spacing(3), borderRadius: radius.md },
-  bannerError: { backgroundColor: '#FBEAEA' },
-  bannerOk: { backgroundColor: '#EEF8D0' },
-  bannerText: { flex: 1, fontSize: 14, fontWeight: '600', color: colors.text },
+  flex: { flex: 1 },
+  body: { paddingHorizontal: 24, paddingTop: 16, paddingBottom: 24 },
+  error: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 24, marginTop: 8 },
+  errorText: { flex: 1, fontSize: 14, fontWeight: '700', color: C.ink },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  caps: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: C.mute },
+  hint: { fontSize: 13, color: C.mute },
+  card: { borderRadius: 20, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  rowLine: { borderTopWidth: 1, borderTopColor: C.soft },
+  metricName: { fontSize: 15, fontWeight: '700', color: C.ink },
+  lock: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  newHead: { marginTop: 24, marginBottom: 8 },
+  newRow: { flexDirection: 'row', gap: 12, marginBottom: 12 },
+  nameField: { flex: 1.6 },
+  unitField: { flex: 1 },
+  foot: { paddingHorizontal: 24, paddingBottom: 24, paddingTop: 8 },
 });
