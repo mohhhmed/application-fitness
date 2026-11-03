@@ -53,3 +53,4 @@ class AdminUserUpdate(BaseModel):
 
     role: Role | None = None
     is_active: bool | None = None
+    archived: bool | None = None

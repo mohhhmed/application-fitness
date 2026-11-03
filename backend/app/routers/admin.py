@@ -5,6 +5,7 @@ B30 vue globale (agrégats anonymes), B31 liste des utilisateurs, B33 détail et
 
 from beanie import PydanticObjectId
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from datetime import datetime, timezone
 
 from app.core.deps import require_admin
 from app.crud import admin as crud
@@ -84,40 +85,95 @@ async def list_user_sessions(
 @router.patch(
     "/{user_id}",
     response_model=AdminUserDetail,
-    summary="Activer / désactiver un compte, changer son rôle",
-    responses={400: {"description": "Action sur son propre compte"}, 404: {"description": "Utilisateur introuvable"}},
+    summary="Activer / désactiver / restaurer un compte, changer son rôle",
+    responses={
+        400: {"description": "Action invalide sur le compte"},
+        404: {"description": "Utilisateur introuvable"},
+    },
 )
 async def update_user(
     user_id: PydanticObjectId,
     body: AdminUserUpdate,
     admin: User = Depends(require_admin),
 ) -> AdminUserDetail:
-    """Un compte désactivé ne peut plus se connecter et ses sessions en cours sont fermées."""
+    """Modifier, désactiver ou restaurer un compte utilisateur."""
     if user_id == admin.id:
         raise _SELF_FORBIDDEN
+
     user = await _get_user_or_404(user_id)
-    if body.role is not None:
-        user.role = body.role
-    if body.is_active is not None:
-        user.is_active = body.is_active
+
+    # Restauration d'un compte archivé
+    if body.archived is False:
+        if user.archived_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Ce compte n'est pas archivé",
+            )
+
+        user.archived_at = None
+        user.is_active = True
+
+    # Archivage via PATCH non autorisé : utiliser DELETE
+    elif body.archived is True:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Utilisez DELETE pour archiver un compte",
+        )
+
+    else:
+        # Un compte archivé ne peut pas être modifié comme un compte normal
+        if user.archived_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Impossible de modifier un compte archivé sans le restaurer",
+            )
+
+        if body.role is not None:
+            user.role = body.role
+
+        if body.is_active is not None:
+            user.is_active = body.is_active
+
     await user.save()
-    if body.is_active is False:
-        await RefreshToken.find(RefreshToken.user_id == user.id).update({"$set": {"revoked": True}})
+
+    if body.archived is False or body.is_active is False:
+        await RefreshToken.find(
+            RefreshToken.user_id == user.id
+        ).update({"$set": {"revoked": True}})
+
     return await crud.get_user_detail(user)
 
 
 @router.delete(
     "/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Supprimer définitivement un compte et ses données",
-    responses={400: {"description": "Action sur son propre compte"}, 404: {"description": "Utilisateur introuvable"}},
+    summary="Archiver un compte utilisateur",
+    responses={
+        400: {"description": "Action sur son propre compte"},
+        404: {"description": "Utilisateur introuvable"},
+    },
 )
-async def delete_user(user_id: PydanticObjectId, admin: User = Depends(require_admin)) -> None:
-    """Supprime le compte, ses séances, objectifs, activités personnelles et jetons."""
+async def delete_user(
+    user_id: PydanticObjectId,
+    admin: User = Depends(require_admin),
+) -> None:
+    """Archive le compte sans supprimer ses données."""
     if user_id == admin.id:
         raise _SELF_FORBIDDEN
+
     user = await _get_user_or_404(user_id)
-    for model in (ExerciseLog, Objective, RefreshToken):
-        await model.find(model.user_id == user.id).delete()
-    await SportActivity.find(SportActivity.user_id == user.id).delete()
-    await user.delete()
+
+    if user.archived_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ce compte est déjà archivé",
+        )
+
+    user.archived_at = datetime.now(timezone.utc)
+    user.is_active = False
+    await user.save()
+
+    # Révoquer tous les refresh tokens du compte
+    await RefreshToken.find(
+        RefreshToken.user_id == user.id
+    ).update({"$set": {"revoked": True}})

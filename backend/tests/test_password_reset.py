@@ -128,6 +128,35 @@ def test_token_can_only_be_used_once(client: TestClient, email: str, sent_links:
     assert second.status_code == 400
 
 
+def test_archived_user_cannot_reset_password(
+    client: TestClient,
+    email: str,
+    sent_links: list[str],
+) -> None:
+    token = request_link(client, email, sent_links)
+
+    async def archive_user() -> None:
+        user = await User.find_one(User.email == email)
+        assert user is not None
+
+        user.is_active = False
+        user.archived_at = datetime.now(timezone.utc)
+        await user.save()
+
+    client.portal.call(archive_user)
+
+    response = client.post(
+        "/auth/reset-password",
+        json={"token": token, "password": NEW_PASSWORD},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == (
+        "Lien de réinitialisation invalide ou expiré"
+    )
+
+
+
 def test_new_request_invalidates_previous_link(
     client: TestClient, email: str, sent_links: list[str]
 ) -> None:

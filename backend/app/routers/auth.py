@@ -91,7 +91,7 @@ async def login(body: LoginRequest) -> TokenPair:
     user = await User.find_one(User.email == body.email)
     if user is None or not verify_password(body.password, user.hashed_password):
         raise _CREDENTIALS_ERROR
-    if not user.is_active:
+    if not user.is_active or user.archived_at is not None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Compte désactivé")
     return await _issue_tokens(user)
 
@@ -114,7 +114,7 @@ async def refresh(body: RefreshRequest) -> TokenPair:
             detail="Refresh token invalide ou expiré",
         )
     user = await User.get(stored.user_id)
-    if user is None or not user.is_active:
+    if user is None or not user.is_active or user.archived_at is not None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Compte invalide")
     stored.revoked = True
     await stored.save()
@@ -155,7 +155,7 @@ async def forgot_password(body: ForgotPasswordRequest, background_tasks: Backgro
     après la réponse, pour que le temps de réponse ne le révèle pas non plus.
     """
     user = await User.find_one(User.email == body.email)
-    if user is not None and user.is_active:
+    if user is not None and user.is_active and user.archived_at is None:
         # Un seul lien valide à la fois : les demandes précédentes sont annulées
         await PasswordResetToken.find(
             PasswordResetToken.user_id == user.id,
@@ -212,7 +212,14 @@ async def reset_password(body: ResetPasswordRequest) -> MessageOut:
     )
     now = datetime.now(timezone.utc)
     user = await User.get(stored.user_id) if stored is not None else None
-    if stored is None or stored.used or stored.expires_at < now or user is None:
+    if (
+        stored is None
+        or stored.used
+        or stored.expires_at < now
+        or user is None
+        or not user.is_active
+        or user.archived_at is not None
+    ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Lien de réinitialisation invalide ou expiré",

@@ -1,6 +1,8 @@
 """Cartes B30, B31, B33 : vue globale, liste des utilisateurs, détail et séances (administration)."""
 
 import uuid
+
+from app.core.security import create_access_token
 from collections.abc import Iterator
 from datetime import date, datetime, timedelta, timezone
 
@@ -213,14 +215,121 @@ def test_admin_cannot_change_own_account(client: TestClient, admin: User) -> Non
     assert client.delete(f"/admin/users/{admin.id}").status_code == 400
 
 
-def test_delete_removes_user_and_data(client: TestClient, athletes: list[User]) -> None:
+
+def test_delete_archives_user_and_preserves_data(
+    client: TestClient, athletes: list[User], tag: str
+) -> None:
     lea = athletes[0]
+
+    response = client.delete(f"/admin/users/{lea.id}")
+    assert response.status_code == 204
+
+    async def check_data() -> dict:
+        user = await User.get(lea.id)
+        return {
+            "user_exists": user is not None,
+            "archived_at": user.archived_at if user else None,
+            "is_active": user.is_active if user else None,
+            "sessions": await ExerciseLog.find(
+                ExerciseLog.user_id == lea.id
+            ).count(),
+            "objectives": await Objective.find(
+                Objective.user_id == lea.id
+            ).count(),
+            "activities": await SportActivity.find(
+                SportActivity.user_id == lea.id
+            ).count(),
+            "revoked_tokens": await RefreshToken.find(
+                RefreshToken.user_id == lea.id,
+                RefreshToken.revoked == True,  # noqa: E712
+            ).count(),
+        }
+
+    result = run(client, check_data)
+
+    assert result["user_exists"] is True
+    assert result["archived_at"] is not None
+    assert result["is_active"] is False
+    assert result["sessions"] == 3
+    assert result["objectives"] == 1
+    assert result["activities"] == 1
+    assert result["revoked_tokens"] == 1
+
+    # L'utilisateur archivé est exclu de la liste par défaut
+    default_page = client.get(
+        "/admin/users", params={"q": tag}
+    ).json()
+    assert default_page["total"] == 1
+    assert all(row["id"] != str(lea.id) for row in default_page["items"])
+
+    # Il reste accessible avec status=archived
+    archived_page = client.get(
+        "/admin/users",
+        params={"q": tag, "status": "archived"},
+    ).json()
+
+    assert archived_page["total"] == 1
+    assert archived_page["items"][0]["id"] == str(lea.id)
+
+def test_archived_user_cannot_use_existing_access_token(
+    client: TestClient,
+    athletes: list[User],
+) -> None:
+    """Un access token émis avant l'archivage ne doit plus être utilisable."""
+    user = athletes[0]
+
+    token = create_access_token(str(user.id), user.role.value)
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # Désactiver temporairement le mock administrateur.
+    admin_override = app.dependency_overrides.pop(get_current_user)
+
+    # Le vrai mécanisme d'authentification doit accepter le token.
+    response = client.get("/users/me", headers=headers)
+    assert response.status_code == 200
+
+    # Restaurer le mock pour pouvoir utiliser la route d'administration.
+    app.dependency_overrides[get_current_user] = admin_override
+
+    archive_response = client.delete(f"/admin/users/{user.id}")
+    assert archive_response.status_code == 204
+
+    # Retirer à nouveau le mock : on teste le vrai mécanisme d'authentification.
+    app.dependency_overrides.pop(get_current_user)
+
+    response = client.get("/users/me", headers=headers)
+    assert response.status_code == 401
+
+def test_restore_archived_user(
+    client: TestClient, athletes: list[User]
+) -> None:
+    lea = athletes[0]
+
+    # Primero archivamos
     assert client.delete(f"/admin/users/{lea.id}").status_code == 204
 
-    async def leftovers() -> int:
-        return (await User.find(User.id == lea.id).count()
-                + await ExerciseLog.find(ExerciseLog.user_id == lea.id).count()
-                + await Objective.find(Objective.user_id == lea.id).count())
+    # Después restauramos
+    response = client.patch(
+        f"/admin/users/{lea.id}",
+        json={"archived": False},
+    )
 
-    assert run(client, leftovers) == 0
-    assert client.get(f"/admin/users/{lea.id}").status_code == 404
+    assert response.status_code == 200
+    assert response.json()["is_active"] is True
+
+    async def check_restoration() -> User | None:
+        return await User.get(lea.id)
+
+    restored = run(client, check_restoration)
+
+    assert restored is not None
+    assert restored.archived_at is None
+    assert restored.is_active is True
+
+    # La cuenta vuelve al listado normal
+    page = client.get(
+        "/admin/users", params={"q": lea.email}
+    ).json()
+
+    assert page["total"] == 1
+
