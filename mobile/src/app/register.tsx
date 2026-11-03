@@ -41,7 +41,7 @@ export default function RegisterScreen() {
     setLoading(true);
     try {
       await signUp(input);
-      router.replace('/journal');
+      router.replace({ pathname: '/profil', params: { onboarding: '1' } });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setError('Un compte existe déjà avec cet e-mail.');
       else if (e instanceof ApiError && e.status === 422) setError(e.message);
