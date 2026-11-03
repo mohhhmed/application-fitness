@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -11,7 +11,6 @@ import {
 } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { MaterialCommunityIcons as Icon } from "@expo/vector-icons";
-import * as SecureStore from "expo-secure-store";
 
 import { Screen, Header, IconBox, Field, Button, C, ICON } from "../ui";
 import {
@@ -20,6 +19,8 @@ import {
   createActivity,
   renameActivity,
   archiveActivity,
+  chooseActivity,
+  getChosenActivityIds,
 } from "../services/activities";
 
 const TABS = ["Mes activités", "Archivées"];
@@ -52,7 +53,7 @@ const TabBar = ({ onJournal, onAdd, onProfile }) => (
   </View>
 );
 
-export default function Activities({ nav, userId }) {
+export default function Activities({ nav }) {
   const [tab, setTab] = useState("Mes activités");
   const [activities, setActivities] = useState([]);
   const [archived, setArchived] = useState([]);
@@ -61,14 +62,8 @@ export default function Activities({ nav, userId }) {
   const [error, setError] = useState("");
   const [archiveUnavailable, setArchiveUnavailable] = useState(false);
 
-  // Activités du catalogue choisies parmi les suggestions : gardées sur l'appareil, pour chaque utilisateur
+  // Activités du catalogue cochées parmi les suggestions (enregistrées sur le serveur)
   const [adopted, setAdopted] = useState([]);
-  const adoptedKey = `adopted-activities-${userId}`;
-  useEffect(() => {
-    SecureStore.getItemAsync(adoptedKey)
-      .then((value) => setAdopted(JSON.parse(value ?? "[]")))
-      .catch(() => {});
-  }, [adoptedKey]);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -85,6 +80,7 @@ export default function Activities({ nav, userId }) {
     try {
       const list = await getActivities();
       setActivities(list.filter((a) => !a.is_archived));
+      setAdopted(await getChosenActivityIds());
 
       try {
         const old = await getArchivedActivities();
@@ -126,10 +122,14 @@ export default function Activities({ nav, userId }) {
 
   const visibleActivities = tab === "Mes activités" ? mine : archived;
 
-  const adopt = (activity) => {
-    const next = [...adopted, activity.id];
-    setAdopted(next);
-    SecureStore.setItemAsync(adoptedKey, JSON.stringify(next)).catch(() => {});
+  const adopt = async (activity) => {
+    setAdopted((current) => [...current, activity.id]);
+    try {
+      await chooseActivity(activity.id);
+    } catch (e) {
+      setAdopted((current) => current.filter((id) => id !== activity.id));
+      Alert.alert("Erreur", e.message || "Impossible d’ajouter cette activité.");
+    }
   };
 
   const openCreate = () => {

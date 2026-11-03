@@ -1,6 +1,7 @@
 from beanie import PydanticObjectId
 
 from app.models.sport_activity import SportActivity
+from app.models.user import User
 
 
 def normalize_activity_name(name: str) -> str:
@@ -126,4 +127,26 @@ async def archive_personal_activity(
     # L'activité est archivée même si elle possède des séances.
     activity.is_archived = True
     await activity.save()
+    return activity
+
+
+async def choose_catalogue_activity(
+    user: User,
+    activity_id: PydanticObjectId,
+) -> SportActivity | None:
+    """Ajoute une activité du catalogue à « Mes activités » (sans effet si elle y est déjà)."""
+    activity = await SportActivity.find_one(
+        {
+            "_id": activity_id,
+            "user_id": None,
+            "is_archived": False,
+        }
+    )
+
+    if activity is None:
+        return None
+
+    if activity_id not in user.chosen_activity_ids:
+        user.chosen_activity_ids.append(activity_id)
+        await user.save()
     return activity
