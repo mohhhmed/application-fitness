@@ -1,6 +1,7 @@
 """Routes utilisateur : accès strictement limité à ses propres données (RG1)."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pymongo.errors import DuplicateKeyError
 
 from app.core.deps import get_current_user
 from app.models.user import User
@@ -32,6 +33,13 @@ async def update_me(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Un compte existe déjà avec cet email",
             )
-        user.email = body.email
-    await user.save()
+    for field, value in body.model_dump(exclude_unset=True).items():
+        setattr(user, field, value)
+    try:
+        await user.save()
+    except DuplicateKeyError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Un compte existe déjà avec cet email",
+        ) from None
     return user
