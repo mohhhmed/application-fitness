@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 
@@ -29,7 +30,7 @@ export function TextField({ label, hint, error, suffix, secureTextEntry, style, 
         {suffix ? <Text style={styles.hint}>{suffix}</Text> : null}
         {secureTextEntry !== undefined && (
           <Pressable onPress={() => setHidden((h) => !h)} hitSlop={12} accessibilityLabel="Afficher le mot de passe">
-            <Text style={styles.eye}>{hidden ? '👁' : '🚫'}</Text>
+            <Icon name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={colors.textMuted} />
           </Pressable>
         )}
       </View>
@@ -51,7 +52,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing(4),
   },
   input: { flex: 1, height: 52, fontSize: 16, color: colors.text },
-  eye: { fontSize: 16 },
   hint: { fontSize: 12, color: colors.textMuted },
   error: { fontSize: 12, color: colors.danger },
 });

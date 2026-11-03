@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
+import { router, type Href } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, radius, spacing } from '../../lib/theme';
@@ -7,20 +8,22 @@ type Props = {
   /** Étape courante et total, ex. { current: 1, total: 3 } — affiche la barre de progression. */
   step?: { current: number; total: number };
   onBack?: () => void;
+  /** Destination si aucun écran précédent (lien ouvert directement). Par défaut : la connexion. */
+  fallback?: Href;
 };
 
 /** En-tête d'écran : bouton retour + indicateur de progression optionnel. */
-export function ScreenHeader({ step, onBack }: Props) {
+export function ScreenHeader({ step, onBack, fallback = '/login' }: Props) {
   return (
     <View style={styles.wrapper}>
       <Pressable
-        // Ouvert depuis un lien (ex. réinitialisation) : pas d'écran précédent, on revient à la connexion
-        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/login')))}
+        // Ouvert depuis un lien (ex. réinitialisation) : pas d'écran précédent, on revient à `fallback`
+        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace(fallback)))}
         style={styles.back}
         accessibilityRole="button"
         accessibilityLabel="Retour"
       >
-        <Text style={styles.backIcon}>‹</Text>
+        <Icon name="chevron-left" size={26} color={colors.text} />
       </Pressable>
       {step && (
         <View style={styles.stepBlock}>
@@ -49,7 +52,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  backIcon: { fontSize: 24, color: colors.text, marginTop: -2 },
   stepBlock: { gap: spacing(2) },
   stepLabel: { fontSize: 11, letterSpacing: 1.2, color: colors.textMuted, fontWeight: '600' },
   track: { flexDirection: 'row', height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: 'hidden' },
