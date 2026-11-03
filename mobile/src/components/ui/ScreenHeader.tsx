@@ -7,17 +7,18 @@ import { colors, radius, spacing } from '../../lib/theme';
 type Props = {
   /** Étape courante et total, ex. { current: 1, total: 3 } — affiche la barre de progression. */
   step?: { current: number; total: number };
+  onBack?: () => void;
   /** Destination si aucun écran précédent (lien ouvert directement). Par défaut : la connexion. */
   fallback?: Href;
 };
 
 /** En-tête d'écran : bouton retour + indicateur de progression optionnel. */
-export function ScreenHeader({ step, fallback = '/login' }: Props) {
+export function ScreenHeader({ step, onBack, fallback = '/login' }: Props) {
   return (
     <View style={styles.wrapper}>
       <Pressable
         // Ouvert depuis un lien (ex. réinitialisation) : pas d'écran précédent, on revient à `fallback`
-        onPress={() => (router.canGoBack() ? router.back() : router.replace(fallback))}
+        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace(fallback)))}
         style={styles.back}
         accessibilityRole="button"
         accessibilityLabel="Retour"

@@ -8,10 +8,11 @@ type Props = TextInputProps & {
   label: string;
   hint?: string;
   error?: string;
+  suffix?: string;
 };
 
 /** Champ de formulaire avec label, œil pour les mots de passe, hint et erreur. */
-export function TextField({ label, hint, error, secureTextEntry, style, ...inputProps }: Props) {
+export function TextField({ label, hint, error, suffix, secureTextEntry, style, ...inputProps }: Props) {
   const [hidden, setHidden] = useState(!!secureTextEntry);
 
   return (
@@ -19,12 +20,14 @@ export function TextField({ label, hint, error, secureTextEntry, style, ...input
       <Text style={styles.label}>{label}</Text>
       <View style={styles.inputRow}>
         <TextInput
+          accessibilityLabel={label}
           {...inputProps}
           secureTextEntry={hidden}
           placeholderTextColor={colors.textMuted}
           style={styles.input}
           autoCapitalize="none"
         />
+        {suffix ? <Text style={styles.hint}>{suffix}</Text> : null}
         {secureTextEntry !== undefined && (
           <Pressable onPress={() => setHidden((h) => !h)} hitSlop={12} accessibilityLabel="Afficher le mot de passe">
             <Icon name={hidden ? 'eye-outline' : 'eye-off-outline'} size={20} color={colors.textMuted} />

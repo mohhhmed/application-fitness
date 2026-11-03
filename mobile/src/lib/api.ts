@@ -16,7 +16,17 @@ export type User = {
   first_name: string | null;
   role: 'sportif' | 'admin';
   is_active: boolean;
+  birth_date: string | null;
+  sex: string | null;
+  height: number | null;
+  weight: number | null;
+  level: string | null;
 };
+
+export type ProfileUpdate = Partial<Pick<User, 'birth_date' | 'sex' | 'height' | 'weight' | 'level'>>;
+
+export const updateProfile = (input: ProfileUpdate) =>
+  api<User>('/users/me', { method: 'PATCH', body: JSON.stringify(input) });
 
 const post = <T>(path: string, body: unknown) => api<T>(path, { method: 'POST', body: JSON.stringify(body) }, false);
 
