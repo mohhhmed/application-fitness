@@ -12,7 +12,7 @@ import {
 import { useFocusEffect } from "expo-router";
 import { MaterialCommunityIcons as Icon } from "@expo/vector-icons";
 
-import { Screen, Header, IconBox, Field, Button, C, ICON } from "../ui";
+import { Screen, IconBox, Field, Button, C, ICON } from "../ui";
 import {
   getActivities,
   getArchivedActivities,
@@ -23,23 +23,36 @@ import {
 
 const TABS = ["Mes activités", "Catalogue", "Archivées"];
 
-const TabBar = ({ onJournal, onAdd, onProfile }) => (
+const TitleBar = ({ title, onBack, onCreate }) => (
+  <View style={st.titleBar}>
+    <Pressable style={st.backBtn} onPress={onBack} accessibilityRole="button" accessibilityLabel="Retour">
+      <Icon name="chevron-left" size={24} color={C.ink} />
+    </Pressable>
+    <Text style={st.title}>{title}</Text>
+    <Pressable style={st.createPill} onPress={onCreate}>
+      <Icon name="plus" size={16} color={C.bg} />
+      <Text style={st.createTxt}>Créer</Text>
+    </Pressable>
+  </View>
+);
+
+const TabBar = ({ onHome, onAdd, onProfile }) => (
   <View style={st.tabs}>
-    <Pressable style={st.tab} onPress={onJournal}>
+    <Pressable style={st.tab} onPress={onHome}>
       <Icon name="home-outline" size={25} color={C.mute} />
       <Text style={st.tabTxt}>Accueil</Text>
     </Pressable>
 
-    <Pressable style={st.tab} onPress={onJournal}>
-      <Icon name="format-list-bulleted" size={25} color={C.ink} />
-      <Text style={[st.tabTxt, st.tabActive]}>Journal</Text>
+    <Pressable style={st.tab}>
+      <Icon name="heart-pulse" size={25} color={C.ink} />
+      <Text style={[st.tabTxt, st.tabActive]}>Activités</Text>
     </Pressable>
 
     <Pressable style={st.add} onPress={onAdd}>
       <Icon name="plus" size={30} color={C.ink} />
     </Pressable>
 
-    <Pressable style={st.tab} onPress={onJournal}>
+    <Pressable style={st.tab}>
       <Icon name="bullseye" size={25} color={C.mute} />
       <Text style={st.tabTxt}>Objectifs</Text>
     </Pressable>
@@ -233,11 +246,7 @@ export default function Activities({ nav }) {
 
   return (
     <Screen>
-      <Header title="Activités" icon="plus" onPress={openCreate} />
-
-      <View style={st.createButton}>
-        <Button label="+ Créer" onPress={openCreate} />
-      </View>
+      <TitleBar title="Activités" onBack={() => nav("back")} onCreate={openCreate} />
 
       <View style={st.tabContainer}>
         {TABS.map((item) => (
@@ -315,7 +324,7 @@ export default function Activities({ nav }) {
       </ScrollView>
 
       <TabBar
-        onJournal={() => nav("journal")}
+        onHome={() => nav("journal")}
         onAdd={() => nav("new")}
         onProfile={() => nav("profile")}
       />
@@ -377,12 +386,44 @@ export default function Activities({ nav }) {
 }
 
 const st = StyleSheet.create({
-  createButton: {
+  titleBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginHorizontal: 24,
-    marginBottom: 16,
-    alignItems: "flex-end",
-    width: 110,
-    alignSelf: "flex-end",
+    marginTop: 16,
+    marginBottom: 20,
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: C.line,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 12,
+  },
+  title: {
+    flex: 1,
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: "800",
+    color: C.ink,
+  },
+  createPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: C.ink,
+  },
+  createTxt: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: C.bg,
   },
   tabContainer: {
     flexDirection: "row",

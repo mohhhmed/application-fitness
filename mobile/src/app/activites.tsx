@@ -11,7 +11,10 @@ export default function ActivitiesPage() {
   if (!user) return <Redirect href="/" />;
 
   const nav = (name: string) => {
-    if (name === "journal") router.replace("/journal");
+    if (name === "back") {
+      if (router.canGoBack()) router.back();
+      else router.replace("/journal");
+    } else if (name === "journal") router.replace("/journal");
     else if (name === "new") router.push("/new-session");
     else if (name === "profile") router.push("/welcome");
   };

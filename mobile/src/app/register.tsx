@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { Link, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -70,7 +71,7 @@ export default function RegisterScreen() {
 
         <Pressable style={styles.consentRow} onPress={() => setConsent((c) => !c)} accessibilityRole="checkbox" accessibilityState={{ checked: consent }}>
           <View style={[styles.checkbox, consent && styles.checkboxOn]}>
-            {consent && <Text style={styles.checkmark}>✓</Text>}
+            {consent && <Icon name="check" size={16} color={colors.dark} />}
           </View>
           <Text style={styles.consentText}>
             {'J\u2019accepte que mes données de santé soient utilisées pour le suivi de mes activités. '}{' '}
@@ -111,7 +112,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   checkboxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  checkmark: { fontSize: 13, fontWeight: '800', color: colors.dark },
   consentText: { flex: 1, fontSize: 13, color: colors.text, lineHeight: 19 },
   link: { fontWeight: '700', color: colors.text },
   error: { fontSize: 13, color: colors.danger },
