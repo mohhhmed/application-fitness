@@ -118,3 +118,39 @@ def test_duplicate_email_is_rejected(client: TestClient, athlete: User) -> None:
 def test_profile_requires_authentication(client: TestClient) -> None:
     assert client.get("/users/me").status_code == 401
     assert client.patch("/users/me", json={"weight": 70}).status_code == 401
+
+
+def test_favorite_activities_can_be_set_listed_and_cleared(client: TestClient, athlete: User) -> None:
+    from app.models.sport_activity import SportActivity
+
+    async def create() -> SportActivity:
+        return await SportActivity(name="Course test fav", user_id=athlete.id).insert()
+
+    activity = client.portal.call(create)
+    response = client.patch("/users/me", json={"favorite_activity_ids": [str(activity.id)]})
+    assert response.status_code == 200
+    assert response.json()["favorite_activity_ids"] == [str(activity.id)]
+    assert client.get("/users/me").json()["favorite_activity_ids"] == [str(activity.id)]
+    response = client.patch("/users/me", json={"favorite_activity_ids": []})
+    assert response.status_code == 200
+    assert response.json()["favorite_activity_ids"] == []
+
+
+def test_favorite_activity_must_exist_be_own_and_active(client: TestClient, athlete: User) -> None:
+    from app.models.sport_activity import SportActivity
+
+    async def create() -> list:
+        other = await User(email=f"other-fav-{uuid.uuid4().hex}@example.com", hashed_password="x").insert()
+        own_archived = await SportActivity(name="Archivée", user_id=athlete.id, is_archived=True).insert()
+        foreign = await SportActivity(name="Étrangère", user_id=other.id).insert()
+        return own_archived, foreign, other
+
+    own_archived, foreign, other = client.portal.call(create)
+    try:
+        for activity_id in (own_archived.id, foreign.id, PydanticObjectId()):
+            assert client.patch("/users/me", json={"favorite_activity_ids": [str(activity_id)]}).status_code == 422
+        assert athlete.favorite_activity_ids == []
+    finally:
+        client.portal.call(own_archived.delete)
+        client.portal.call(foreign.delete)
+        client.portal.call(other.delete)

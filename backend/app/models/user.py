@@ -1,7 +1,7 @@
 from datetime import date, datetime, timezone
 from enum import StrEnum
 
-from beanie import Document, Indexed
+from beanie import Document, Indexed, PydanticObjectId
 from pydantic import EmailStr, Field
 
 
@@ -28,6 +28,9 @@ class User(Document):
     height: float | None = None
     weight: float | None = None
     level: str | None = None
+
+    # Activités favorites choisies à l'inscription (B3), affichées sur l'accueil
+    favorite_activity_ids: list[PydanticObjectId] = []
 
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

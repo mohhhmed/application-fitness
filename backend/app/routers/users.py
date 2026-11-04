@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pymongo.errors import DuplicateKeyError
 
 from app.core.deps import get_current_user
+from app.models.sport_activity import SportActivity
 from app.models.user import User
 from app.schemas.user import UserOut, UserUpdate
 
@@ -33,6 +34,14 @@ async def update_me(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Un compte existe déjà avec cet email",
             )
+    if body.favorite_activity_ids is not None:
+        for activity_id in set(body.favorite_activity_ids):
+            activity = await SportActivity.get(activity_id)
+            if activity is None or activity.user_id not in (None, user.id) or activity.is_archived:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Une activité choisie n'existe pas ou n'est pas disponible",
+                )
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(user, field, value)
     try:
