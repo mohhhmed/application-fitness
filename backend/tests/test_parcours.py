@@ -65,6 +65,7 @@ def test_parcours_complet_du_sportif(client: TestClient, accounts) -> None:
 
     # Profil sportif (B2) et activités choisies (B3)
     assert client.patch("/users/me", json={"height": 168, "weight": 61}, headers=me).status_code == 200
+    assert client.get("/users/me", headers=me).json()["health_data_consent"] is True
     course = course_id(client, me)
     assert client.patch("/users/me", json={"chosen_activity_ids": [course]}, headers=me).status_code == 200
 
