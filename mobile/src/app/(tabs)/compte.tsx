@@ -1,9 +1,9 @@
 // Onglet « Profil » ("/compte") : hub Profil de la maquette (données, confidentialité, déconnexion, suppression).
 import * as FileSystem from 'expo-file-system/legacy';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import * as Sharing from 'expo-sharing';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -15,7 +15,7 @@ import { useAuth } from '../../lib/auth';
 import { ageFromBirthDate } from '../../lib/profile';
 import { colors, radius, spacing } from '../../lib/theme';
 import { passwordError, PASSWORD_HINT } from '../../lib/validation';
-import { getActivities } from '../../services/activities';
+import { getActivities, getChosenActivityIds } from '../../services/activities';
 
 const REMINDERS_KEY = 'reminders_enabled';
 
@@ -52,10 +52,14 @@ function AccountHub({ user }: { user: User }) {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
-  useEffect(() => {
-    getActivities()
-      .then((list) => setActivityCount(list.filter((a) => a.user_id !== null).length))
+  // L'onglet reste monté : le nombre d'activités est relu à chaque retour sur le Profil
+  useFocusEffect(useCallback(() => {
+    Promise.all([getActivities(), getChosenActivityIds().catch(() => [] as string[])])
+      .then(([list, chosen]) => setActivityCount(list.filter((a) => a.user_id !== null || chosen.includes(a.id)).length))
       .catch(() => setActivityCount(null));
+  }, []));
+
+  useEffect(() => {
     SecureStore.getItemAsync(REMINDERS_KEY).then((value) => setReminders(value === '1'));
   }, []);
 

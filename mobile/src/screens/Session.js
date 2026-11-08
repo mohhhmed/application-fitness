@@ -1,10 +1,28 @@
+import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { actOf, deleteLog } from '../api';
-import { RESSENTI, longDate, show } from '../utils';
+import { RESSENTI, longDate, num, show } from '../utils';
+import { SESSIONS_UNIT, getActiveObjectives } from '../services/objectives';
 import { Button, C, Header, ICON, IconBox, Screen } from '../ui';
 
 export default function Session({ log, nav }) {
   const a = actOf(log);
+  const [objectives, setObjectives] = useState([]);
+
+  // Objectifs auxquels cette séance contribue (RG6 : séance datée dans leur période)
+  useEffect(() => {
+    const d = new Date(log.date);
+    const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    getActiveObjectives(log.activity_id, day).then(setObjectives).catch(() => {});
+  }, [log]);
+
+  const contribution = (o) => {
+    const target = o.metrics[0];
+    if (!target || target.unit === SESSIONS_UNIT) return '+1 séance sur la période en cours.';
+    const value = log.metrics.filter((m) => m.name === target.name && m.unit === target.unit).reduce((t, m) => t + m.value, 0);
+    return `+${num(value)} ${target.unit} sur la période en cours.`;
+  };
+
   const cards = [...log.metrics.map((m) => [m.name, ...show(m)]), ['Ressenti', RESSENTI[log.difficulty - 1], '']];
 
   const remove = () =>
@@ -50,6 +68,13 @@ export default function Session({ log, nav }) {
             <Text style={st.note}>{log.note}</Text>
           </>
         )}
+
+        {objectives.map((o) => (
+          <View key={o.id} style={st.objective}>
+            <Text style={st.objectiveTitle}>Compte pour l’objectif {o.name}</Text>
+            <Text style={st.objectiveTxt}>{contribution(o)}</Text>
+          </View>
+        ))}
       </ScrollView>
 
       <View style={st.foot}>
@@ -75,6 +100,9 @@ const st = StyleSheet.create({
   value: { fontSize: 30, fontWeight: '800', color: C.ink, marginTop: 6 },
   unit: { fontSize: 16, fontWeight: '600' },
   note: { fontSize: 16, color: C.ink, marginTop: 8, lineHeight: 22 },
+  objective: { borderLeftWidth: 3, borderLeftColor: C.lime, paddingLeft: 12, marginTop: 16, gap: 2 },
+  objectiveTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
+  objectiveTxt: { fontSize: 13, color: C.mute },
   foot: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 24, paddingBottom: 24, paddingTop: 8 },
   del: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 52 },
   delTxt: { fontSize: 16, fontWeight: '700', color: C.ink, textDecorationLine: 'underline' },
