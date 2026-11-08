@@ -1,0 +1,187 @@
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { ProgressBar, StatusBadge } from '../../components/objectives/ObjectiveParts';
+import { TrendChart } from '../../components/objectives/TrendChart';
+import { useAuth } from '../../lib/auth';
+import { daysBetween, longDate, mainProgress, num, periodText, todayISO } from '../../lib/objectives';
+import { getActivities } from '../../services/activities';
+import { ApiError } from '../../services/api';
+import { abandonObjective, getObjective, type Objective } from '../../services/objectives';
+import { Button, C, Header, Screen } from '../../ui';
+
+/** Détail d'un objectif : avancement, date prévue, marge ou retard, tendance (B22, B23, B27, B28). Maquette 3, écrans 3 et 4. */
+/** Attend la session restaurée avant d'appeler l'API (ouverture directe par un lien). */
+export default function ObjectiveRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <Screen><ActivityIndicator color={C.ink} style={{ marginTop: 40 }} /></Screen>;
+  if (!user) return <Redirect href="/" />;
+  return <ObjectiveScreen />;
+}
+
+function ObjectiveScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const [objective, setObjective] = useState<Objective | null>(null);
+  const [activity, setActivity] = useState('');
+  const [error, setError] = useState('');
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    setError('');
+    Promise.all([getObjective(id), getActivities()])
+      .then(([o, acts]) => {
+        setObjective(o);
+        setActivity(acts.find((a) => a.id === o.activity_id)?.name ?? '');
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Chargement impossible.'));
+  }, [id]);
+  useFocusEffect(load);
+
+  const abandon = async () => {
+    if (!confirming) return setConfirming(true);
+    setBusy(true);
+    try {
+      setObjective(await abandonObjective(id));
+      setConfirming(false);
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Abandon impossible. Réessayez.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const back = () => (router.canGoBack() ? router.back() : router.replace('/objectifs'));
+
+  if (!objective) {
+    return (
+      <Screen>
+        <Header title="Objectif" icon="chevron-left" onPress={back} />
+        {error ? <Text style={styles.centerText}>{error}</Text> : <ActivityIndicator color={C.ink} style={styles.loader} />}
+      </Screen>
+    );
+  }
+
+  const o = objective;
+  const main = mainProgress(o);
+  const running = o.status === 'en_cours';
+  const late = running && o.late && o.sessions_count > 0;
+  const gap = o.projected_date ? daysBetween(o.projected_date, o.end_date) : null;
+  // Ce qu'il faut faire chaque semaine pour finir à temps
+  const daysLeft = Math.max(daysBetween(todayISO(), o.end_date) + 1, 1);
+  const perWeek = main ? ((main.target - main.current) / daysLeft) * 7 : 0;
+
+  return (
+    <Screen>
+      <Header title="Objectif" icon="chevron-left" onPress={back} />
+      <ScrollView contentContainerStyle={styles.content}>
+        <View>
+          <Text style={styles.h1}>{o.name}</Text>
+          <Text style={styles.sub}>{[activity, periodText(o)].filter(Boolean).join(' · ')}</Text>
+        </View>
+
+        {late && main && (
+          <View style={styles.alert} accessibilityRole="alert">
+            <Text style={styles.alertTitle}>À ce rythme, l’objectif ne sera pas atteint à temps</Text>
+            <Text style={styles.alertText}>
+              Il faut environ {num(perWeek)} {main.unit} par semaine d’ici le {longDate(o.end_date)}.
+            </Text>
+          </View>
+        )}
+
+        <View style={styles.dark}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.darkLabel}>AVANCEMENT</Text>
+            <StatusBadge objective={o} onDark />
+          </View>
+          {main && (
+            <Text style={styles.big}>
+              {num(main.current)} <Text style={styles.bigUnit}>/ {num(main.target)} {main.unit}</Text>
+            </Text>
+          )}
+          <ProgressBar value={o.progress} onDark />
+          {running ? (
+            <View style={styles.rowBetween}>
+              <View>
+                <Text style={styles.darkLabel2}>Atteinte prévue</Text>
+                <Text style={[styles.darkValue, !late && styles.lime]}>
+                  {o.projected_date ? longDate(o.projected_date) : '—'}
+                </Text>
+              </View>
+              <View style={styles.right}>
+                <Text style={styles.darkLabel2}>{gap === null || gap >= 0 ? 'Marge' : 'Retard'}</Text>
+                <Text style={styles.darkValue}>{gap === null ? '—' : `${Math.abs(gap)} jour${Math.abs(gap) > 1 ? 's' : ''}`}</Text>
+              </View>
+            </View>
+          ) : (
+            <Text style={styles.darkLabel2}>{o.progress} % de la cible</Text>
+          )}
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.cardTitle}>Tendance</Text>
+            {main && <Text style={styles.sub}>{main.unit} cumulés</Text>}
+          </View>
+          {o.points.length === 0 ? (
+            <Text style={styles.empty}>La courbe apparaîtra après votre première séance.</Text>
+          ) : (
+            <TrendChart objective={o} />
+          )}
+        </View>
+        <Text style={styles.sub}>
+          {o.sessions_count === 0
+            ? 'Aucune séance dans la période pour l’instant.'
+            : `Calculé sur ${o.sessions_count === 1 ? 'la séance' : `les ${o.sessions_count} séances`} de la période uniquement.`}
+        </Text>
+        {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      </ScrollView>
+
+      {running && (
+        <View style={styles.footer}>
+          {late && <Button label="Ajouter une séance" onPress={() => router.push('/new-session')} />}
+          <View style={styles.actions}>
+            <View style={styles.flex}>
+              <Button outline label="Modifier" onPress={() => router.push({ pathname: '/objectif/nouveau', params: { id: o.id } })} />
+            </View>
+            <Pressable style={styles.link} onPress={abandon} disabled={busy} accessibilityRole="button">
+              {busy ? <ActivityIndicator color={C.ink} /> : (
+                <Text style={styles.linkTxt}>{confirming ? 'Confirmer l’abandon' : 'Abandonner'}</Text>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  loader: { marginTop: 40 },
+  centerText: { textAlign: 'center', color: C.mute, marginTop: 40, paddingHorizontal: 24 },
+  content: { padding: 24, gap: 16 },
+  h1: { fontSize: 24, fontWeight: '800', color: C.ink },
+  sub: { fontSize: 13, color: C.mute, marginTop: 2 },
+  alert: { borderLeftWidth: 3, borderLeftColor: C.ink, paddingLeft: 12, gap: 4 },
+  alertTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
+  alertText: { fontSize: 13, color: '#4A4D4A' },
+  dark: { backgroundColor: C.ink, borderRadius: 22, padding: 18, gap: 12 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  right: { alignItems: 'flex-end' },
+  darkLabel: { fontSize: 11, letterSpacing: 1.2, fontWeight: '700', color: '#B9BCC0' },
+  darkLabel2: { fontSize: 13, color: '#B9BCC0' },
+  big: { fontSize: 40, fontWeight: '800', color: '#FFF' },
+  bigUnit: { fontSize: 16, fontWeight: '500', color: '#FFF' },
+  darkValue: { fontSize: 20, fontWeight: '800', color: '#FFF', marginTop: 2 },
+  lime: { color: C.lime },
+  card: { borderWidth: 1, borderColor: C.line, borderRadius: 22, padding: 16, backgroundColor: '#FFF' },
+  cardTitle: { fontSize: 16, fontWeight: '700', color: C.ink },
+  empty: { color: C.mute, fontSize: 14, marginTop: 12 },
+  error: { color: '#C62828', fontSize: 13 },
+  footer: { padding: 24, paddingTop: 8, gap: 8 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  link: { flex: 1, alignItems: 'center', justifyContent: 'center', height: 52 },
+  linkTxt: { fontSize: 16, fontWeight: '700', color: C.ink, textDecorationLine: 'underline' },
+});

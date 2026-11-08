@@ -1,0 +1,77 @@
+/** Affichage des objectifs : libellés, dates et nombres en français. */
+import type { Objective } from '../services/objectives';
+
+const MONTHS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const MONTHS_LONG = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+const parts = (iso: string) => iso.slice(0, 10).split('-').map(Number) as [number, number, number];
+
+// « 2026-10-27 » -> « 27 oct. »
+export const shortDate = (iso: string) => {
+  const [, m, d] = parts(iso);
+  return `${d} ${MONTHS[m - 1]}`;
+};
+
+// « 2026-10-27 » -> « 27 octobre » (l'année n'est ajoutée que si ce n'est pas l'année en cours)
+export const longDate = (iso: string) => {
+  const [y, m, d] = parts(iso);
+  return `${d} ${MONTHS_LONG[m - 1]}${y === new Date().getFullYear() ? '' : ` ${y}`}`;
+};
+
+// « 1 → 31 oct. 2026 »
+export const periodText = (o: Pick<Objective, 'start_date' | 'end_date'>) => {
+  const [ys, ms, ds] = parts(o.start_date);
+  const [ye, me, de] = parts(o.end_date);
+  const start = ms === me && ys === ye ? `${ds}` : `${ds} ${MONTHS[ms - 1]}${ys === ye ? '' : ` ${ys}`}`;
+  return `${start} → ${de} ${MONTHS[me - 1]} ${ye}`;
+};
+
+// 8.25 -> « 8,3 »
+export const num = (value: number) => String(Math.round(value * 10) / 10).replace('.', ',');
+
+// Écart en jours entre deux dates ISO (b - a)
+export const daysBetween = (a: string, b: string) =>
+  Math.round((Date.UTC(...ymd(b)) - Date.UTC(...ymd(a))) / 86400000);
+const ymd = (iso: string): [number, number, number] => {
+  const [y, m, d] = parts(iso);
+  return [y, m - 1, d];
+};
+
+// Date du jour au format ISO local (AAAA-MM-JJ)
+export const todayISO = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
+// « 15/03/2026 » <-> « 2026-03-15 »
+export const frToISO = (fr: string) => {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(fr.trim());
+  if (!match) return null;
+  const [, d, m, y] = match;
+  const date = new Date(Number(y), Number(m) - 1, Number(d));
+  if (date.getMonth() !== Number(m) - 1) return null;
+  return `${y}-${m}-${d}`;
+};
+export const isoToFr = (iso: string) => {
+  const [y, m, d] = iso.slice(0, 10).split('-');
+  return `${d}/${m}/${y}`;
+};
+export const addDays = (iso: string, days: number) => {
+  const [y, m, d] = parts(iso);
+  const date = new Date(Date.UTC(y, m - 1, d + days));
+  return date.toISOString().slice(0, 10);
+};
+
+// Badge d'état : libellé et style (clair, sombre ou néon)
+export function statusBadge(o: Objective): { label: string; tone: 'outline' | 'dark' | 'lime' } {
+  if (o.status === 'atteint') return { label: 'Atteint', tone: 'lime' };
+  if (o.status === 'echoue') return { label: 'Échoué', tone: 'dark' };
+  if (o.status === 'abandonne') return { label: 'Abandonné', tone: 'outline' };
+  return o.late && o.sessions_count > 0 ? { label: 'En retard', tone: 'dark' } : { label: 'En cours', tone: 'outline' };
+}
+
+// Avancement de la métrique principale : « 62 / 100 km »
+export function mainProgress(o: Objective) {
+  const metric = o.progress_by_metric[0];
+  return metric ? { current: metric.current_value, target: metric.target_value, unit: metric.unit } : null;
+}

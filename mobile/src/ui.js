@@ -36,13 +36,14 @@ export const Header = ({ title, icon, onPress }) => (
   </View>
 );
 
-export const Chip = ({ label, on, small, onPress }) => (
+export const Chip = ({ label, on, small = false, onPress }) => (
   <Pressable onPress={onPress} style={[s.chip, small && s.chipSmall, on && s.chipOn]}>
     <Text style={[s.chipTxt, small && { fontSize: 14 }, on && { color: '#fff' }]}>{label}</Text>
   </Pressable>
 );
 
 // Champ : label au-dessus, valeur à gauche, unité (texte) ou icône (noeud) à droite
+/** @param {{ label: any, suffix?: any, error?: any, style?: any, [prop: string]: any }} props */
 export function Field({ label, suffix, error, style, ...props }) {
   const [focus, setFocus] = useState(false);
   return (
@@ -62,7 +63,7 @@ export function Field({ label, suffix, error, style, ...props }) {
   );
 }
 
-export const Button = ({ label, onPress, disabled, outline }) => (
+export const Button = ({ label, onPress, disabled = false, outline = false }) => (
   <Pressable
     onPress={onPress}
     disabled={disabled}
