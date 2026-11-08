@@ -1,12 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { actOf, deleteLog } from '../api';
+import { actOf, deleteLog, history } from '../api';
 import { RESSENTI, longDate, num, show } from '../utils';
 import { SESSIONS_UNIT, getActiveObjectives } from '../services/objectives';
 import { Button, C, Header, ICON, IconBox, Screen } from '../ui';
 
-export default function Session({ log, nav }) {
+export default function Session({ log: initial, nav }) {
+  const [log, setLog] = useState(initial);
   const a = actOf(log);
+
+  // Au retour de « Modifier », on recharge la séance pour afficher les nouvelles valeurs
+  useFocusEffect(
+    useCallback(() => {
+      history()
+        .then((logs) => { const fresh = logs.find((l) => l._id === initial._id); if (fresh) setLog(fresh); })
+        .catch(() => {});
+    }, [initial._id]),
+  );
   const [objectives, setObjectives] = useState([]);
 
   // Objectifs auxquels cette séance contribue (RG6 : séance datée dans leur période)
