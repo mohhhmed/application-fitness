@@ -27,9 +27,11 @@ const TABS = ["Mes activités", "Archivées"];
 
 const TitleBar = ({ title, onBack, onCreate }) => (
   <View style={st.titleBar}>
-    <Pressable style={st.backBtn} onPress={onBack} accessibilityRole="button" accessibilityLabel="Retour">
-      <Icon name="chevron-left" size={24} color={C.ink} />
-    </Pressable>
+    {onBack && (
+      <Pressable style={st.backBtn} onPress={onBack} accessibilityRole="button" accessibilityLabel="Retour">
+        <Icon name="chevron-left" size={24} color={C.ink} />
+      </Pressable>
+    )}
     <Text style={st.title}>{title}</Text>
     <Pressable style={st.createPill} onPress={onCreate}>
       <Icon name="plus" size={16} color={C.bg} />
@@ -240,7 +242,7 @@ export default function Activities({ nav }) {
 
   return (
     <Screen>
-      <TitleBar title="Activités" onBack={() => nav("back")} onCreate={openCreate} />
+      <TitleBar title="Activités" onCreate={openCreate} />
 
       <View style={st.tabContainer}>
         {TABS.map((item) => (
