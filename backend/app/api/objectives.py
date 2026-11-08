@@ -1,12 +1,13 @@
 from datetime import date
 
 from beanie import PydanticObjectId
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 
 from app.core.deps import get_current_user
 from app.crud import objective as crud
 from app.models.user import User
-from app.schemas.objective import ObjectiveRead
+from app.schemas.objective import ObjectiveIn, ObjectiveOut, ObjectiveRead
+from app.services import objective as service
 
 router = APIRouter(prefix="/objectives", tags=["objectives"])
 
@@ -23,3 +24,20 @@ async def active_objectives(
     """
     objectives = await crud.active_for(current_user.id, activity_id, day or date.today())
     return [ObjectiveRead(**objective.model_dump()) for objective in objectives]
+
+
+@router.get("", response_model=list[ObjectiveOut])
+async def list_objectives(current_user: User = Depends(get_current_user)):
+    """Objectifs de l'utilisateur, du plus récent au plus ancien."""
+    return [ObjectiveOut(**o.model_dump()) for o in await service.list_for_user(current_user.id)]
+
+
+@router.post("", response_model=ObjectiveOut, status_code=status.HTTP_201_CREATED)
+async def create_objective(body: ObjectiveIn, current_user: User = Depends(get_current_user)):
+    """Crée un objectif (B17, B18). RG3 : fin après début. RG4 : pas de chevauchement sur la même activité."""
+    return ObjectiveOut(**(await service.create(current_user.id, body)).model_dump())
+
+
+@router.get("/{objective_id}", response_model=ObjectiveOut)
+async def get_objective(objective_id: PydanticObjectId, current_user: User = Depends(get_current_user)):
+    return ObjectiveOut(**(await service.get_own(objective_id, current_user.id)).model_dump())
