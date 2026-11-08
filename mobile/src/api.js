@@ -22,4 +22,17 @@ const send = (path, method, body) => api(path, { method, body: body && JSON.stri
 export const createLog = (body) => send('/exercise-logs', 'POST', body);
 export const updateLog = (id, body) => send(`/exercise-logs/${id}`, 'PUT', body);
 export const deleteLog = (id) => send(`/exercise-logs/${id}`, 'DELETE');
-export const history = (activityId) => api(activityId ? `/activities/${activityId}/exercise-logs` : '/exercise-logs');
+
+// Historique : par activité, par mois, par jour ou tout
+export const history = (activityId, { year, month, day } = {}) => {
+  if (activityId) return api(`/activities/${activityId}/exercise-logs`);
+  const params = new URLSearchParams();
+  if (year != null) params.set('year', year);
+  if (month != null) params.set('month', month);
+  if (day != null) params.set('day', day);
+  const qs = params.toString();
+  return api(`/exercise-logs${qs ? `?${qs}` : ''}`);
+};
+
+// Recherche par nom d'activité ou commentaire
+export const searchLogs = (q) => api(`/exercise-logs/search?q=${encodeURIComponent(q)}`);

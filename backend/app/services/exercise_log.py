@@ -82,7 +82,18 @@ async def delete(log_id: PydanticObjectId, user_id: PydanticObjectId) -> None:
     await crud.delete(await _get_own(log_id, user_id))
 
 
-async def history(user_id: PydanticObjectId, activity_id: PydanticObjectId | None = None) -> list[ExerciseLog]:
+async def history(
+    user_id: PydanticObjectId,
+    activity_id: PydanticObjectId | None = None,
+    year: int | None = None,
+    month: int | None = None,
+    day: int | None = None,
+) -> list[ExerciseLog]:
     if activity_id is not None:
         await _check_activity(user_id, activity_id, allow_archived=True)
-    return await crud.list_for_user(user_id, activity_id)
+    return await crud.list_for_user(user_id, activity_id, year=year, month=month, day=day)
+
+
+async def search(user_id: PydanticObjectId, query: str) -> list[ExerciseLog]:
+    """Recherche les séances par nom d'activité ou commentaire."""
+    return await crud.search_for_user(user_id, query)
