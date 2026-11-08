@@ -77,8 +77,10 @@ export default function HomeScreen() {
           <>
             <View style={styles.card}>
               <View style={styles.rowBetween}>
-                <Text style={styles.cardTitle}>Cette semaine</Text>
-                <Text style={styles.sub}>{week.length} séance{week.length > 1 ? 's' : ''}</Text>
+                <Text style={styles.cardTitle}>Cette semaine · {week.length} séance{week.length > 1 ? 's' : ''}</Text>
+                <Pressable onPress={() => router.push('/journal')} accessibilityRole="link" hitSlop={8}>
+                  <Text style={styles.link}>Journal</Text>
+                </Pressable>
               </View>
               <View style={styles.days}>
                 {DAYS.map((d, i) => (
@@ -171,6 +173,7 @@ const styles = StyleSheet.create({
   boxOn: { backgroundColor: C.lime, borderColor: C.lime },
   dark: { backgroundColor: C.ink, borderRadius: 22, padding: 16, gap: 14 },
   darkLabel: { fontSize: 11, letterSpacing: 1.2, fontWeight: '700', color: '#B9BCC0' },
+  link: { color: C.ink, fontWeight: '700', fontSize: 13, textDecorationLine: 'underline' },
   lime: { color: C.lime, fontWeight: '700', fontSize: 13 },
   objective: { gap: 8 },
   darkName: { color: '#FFF', fontWeight: '700', fontSize: 15, flexShrink: 1 },

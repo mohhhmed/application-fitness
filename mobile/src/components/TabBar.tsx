@@ -12,12 +12,12 @@ type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tab
 // Onglets de la maquette, dans l'ordre. Le « + » du milieu ouvre une nouvelle séance.
 const TABS: Record<string, { label: string; icon: IconName }> = {
   accueil: { label: 'Accueil', icon: 'home-outline' },
-  journal: { label: 'Journal', icon: 'format-list-bulleted' },
+  activites: { label: 'Activités', icon: 'heart-pulse' },
   objectifs: { label: 'Objectifs', icon: 'bullseye-arrow' },
   compte: { label: 'Profil', icon: 'account-outline' },
 };
 
-/** Barre d'onglets commune : Accueil, Journal, +, Objectifs, Profil. */
+/** Barre d'onglets commune : Accueil, Activités, +, Objectifs, Profil. */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
 
