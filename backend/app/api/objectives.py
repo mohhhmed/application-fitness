@@ -28,16 +28,32 @@ async def active_objectives(
 
 @router.get("", response_model=list[ObjectiveOut])
 async def list_objectives(current_user: User = Depends(get_current_user)):
-    """Objectifs de l'utilisateur, du plus récent au plus ancien."""
-    return [ObjectiveOut(**o.model_dump()) for o in await service.list_for_user(current_user.id)]
+    """Objectifs de l'utilisateur avec leur état et leur avancement, du plus récent au plus ancien."""
+    return [await service.with_progress(o) for o in await service.list_for_user(current_user.id)]
 
 
 @router.post("", response_model=ObjectiveOut, status_code=status.HTTP_201_CREATED)
 async def create_objective(body: ObjectiveIn, current_user: User = Depends(get_current_user)):
     """Crée un objectif (B17, B18). RG3 : fin après début. RG4 : pas de chevauchement sur la même activité."""
-    return ObjectiveOut(**(await service.create(current_user.id, body)).model_dump())
+    return await service.with_progress(await service.create(current_user.id, body))
 
 
 @router.get("/{objective_id}", response_model=ObjectiveOut)
 async def get_objective(objective_id: PydanticObjectId, current_user: User = Depends(get_current_user)):
-    return ObjectiveOut(**(await service.get_own(objective_id, current_user.id)).model_dump())
+    return await service.with_progress(await service.get_own(objective_id, current_user.id))
+
+
+@router.put("/{objective_id}", response_model=ObjectiveOut)
+async def update_objective(
+    objective_id: PydanticObjectId,
+    body: ObjectiveIn,
+    current_user: User = Depends(get_current_user),
+):
+    """Modifie un objectif (B23)."""
+    return await service.with_progress(await service.update(objective_id, current_user.id, body))
+
+
+@router.post("/{objective_id}/abandon", response_model=ObjectiveOut)
+async def abandon_objective(objective_id: PydanticObjectId, current_user: User = Depends(get_current_user)):
+    """Abandonne un objectif (B23) : il passe dans les objectifs passés."""
+    return await service.with_progress(await service.abandon(objective_id, current_user.id))

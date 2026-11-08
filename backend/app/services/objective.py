@@ -1,14 +1,18 @@
-"""Objectifs (B17, B18, B19) : créer, lister et consulter ses objectifs."""
+"""Objectifs (B17 à B23) : créer, suivre, modifier et abandonner ses objectifs."""
 
-from datetime import date
+import math
+from datetime import date, timedelta
 
 from beanie import PydanticObjectId
 from fastapi import HTTPException
 
 from app.crud import exercise_log as log_crud
 from app.crud import objective as crud
-from app.models import Objective, ObjectiveMetric, SportActivity
-from app.schemas.objective import ObjectiveIn
+from app.models import ExerciseLog, Objective, ObjectiveMetric, SportActivity
+from app.schemas.objective import MetricProgress, ObjectiveIn, ObjectiveOut, ProgressPoint
+
+# Une cible dans cette unité compte les séances au lieu d'additionner une métrique
+SESSIONS_UNIT = "séances"
 
 
 def _fr(day: date) -> str:
@@ -69,3 +73,75 @@ async def get_own(objective_id: PydanticObjectId, user_id: PydanticObjectId) -> 
 
 async def list_for_user(user_id: PydanticObjectId) -> list[Objective]:
     return await crud.list_for_user(user_id)
+
+
+async def update(objective_id: PydanticObjectId, user_id: PydanticObjectId, data: ObjectiveIn) -> Objective:
+    """B23 : modifier un objectif non abandonné, toujours sous RG3 et RG4."""
+    objective = await get_own(objective_id, user_id)
+    if objective.abandoned:
+        raise HTTPException(status_code=409, detail="Un objectif abandonné ne peut plus être modifié.")
+    activity = await _activity(user_id, data.activity_id)
+    await _check_overlap(user_id, data, activity, exclude_id=objective.id)
+    for field, value in _fields(data, activity).items():
+        setattr(objective, field, value)
+    return await crud.save(objective)
+
+
+async def abandon(objective_id: PydanticObjectId, user_id: PydanticObjectId) -> Objective:
+    """B23 : abandonner un objectif. Il reste dans les objectifs passés."""
+    objective = await get_own(objective_id, user_id)
+    objective.abandoned = True
+    return await crud.save(objective)
+
+
+def _log_value(log: ExerciseLog, target: ObjectiveMetric) -> float:
+    if target.unit == SESSIONS_UNIT:
+        return 1
+    return sum(m.value for m in log.metrics if m.name == target.name and m.unit == target.unit)
+
+
+async def with_progress(objective: Objective, today: date | None = None) -> ObjectiveOut:
+    """Avancement sur les séances de la période (RG6), état (RG7) et projection au rythme actuel (B27, B28)."""
+    today = today or date.today()
+    logs = await crud.logs_in_period(objective)
+    progress = [
+        MetricProgress(**target.model_dump(), current_value=sum(_log_value(log, target) for log in logs))
+        for target in objective.metrics
+    ]
+    ratios = [min(p.current_value / p.target_value, 1) for p in progress] or [0]
+    reached = min(ratios) >= 1
+
+    if objective.abandoned:
+        status = "abandonne"
+    elif reached:
+        status = "atteint"  # RG7 : dès la cible franchie
+    elif today > objective.end_date:
+        status = "echoue"  # RG7 : à la date de fin sinon
+    else:
+        status = "en_cours"
+
+    projected, late = None, False
+    if status == "en_cours" and today >= objective.start_date:
+        # La métrique la moins avancée décide : rythme moyen par jour depuis le début
+        worst = progress[ratios.index(min(ratios))]
+        rate = worst.current_value / ((today - objective.start_date).days + 1)
+        if rate > 0:
+            projected = today + timedelta(days=math.ceil((worst.target_value - worst.current_value) / rate))
+        late = projected is None or projected > objective.end_date
+
+    points, total = [], 0.0
+    if objective.metrics:
+        for log in logs:
+            total += _log_value(log, objective.metrics[0])
+            points.append(ProgressPoint(date=log.date.date(), value=round(total, 2)))
+
+    return ObjectiveOut(
+        **objective.model_dump(exclude={"abandoned"}),
+        status=status,
+        progress=math.floor(min(ratios) * 100),
+        progress_by_metric=progress,
+        sessions_count=len(logs),
+        projected_date=projected,
+        late=late,
+        points=points,
+    )

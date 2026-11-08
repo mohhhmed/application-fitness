@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 
 from beanie import PydanticObjectId
 from pydantic import BaseModel, Field, model_validator
@@ -42,8 +43,27 @@ class ObjectiveRead(BaseModel):
     metrics: list[ObjectiveMetric]
 
 
+ObjectiveStatus = Literal["en_cours", "atteint", "echoue", "abandonne"]
+
+
+class MetricProgress(BaseModel):
+    """Avancement d'une métrique de l'objectif sur sa période (RG6)."""
+
+    name: str
+    unit: str
+    target_value: float
+    current_value: float
+
+
+class ProgressPoint(BaseModel):
+    """Valeur cumulée de la première métrique après une séance, pour la courbe de tendance."""
+
+    date: date
+    value: float
+
+
 class ObjectiveOut(BaseModel):
-    """Un objectif renvoyé par l'API."""
+    """Un objectif renvoyé par l'API, avec son état et son avancement (B22)."""
 
     id: PydanticObjectId
     activity_id: PydanticObjectId
@@ -52,3 +72,10 @@ class ObjectiveOut(BaseModel):
     start_date: date
     end_date: date
     metrics: list[ObjectiveMetric]
+    status: ObjectiveStatus
+    progress: int  # en %, celui de la métrique la moins avancée
+    progress_by_metric: list[MetricProgress]
+    sessions_count: int
+    projected_date: date | None = None  # date prévue d'atteinte au rythme actuel (B27)
+    late: bool = False  # au rythme actuel, la cible ne sera pas atteinte à temps (B28)
+    points: list[ProgressPoint] = []

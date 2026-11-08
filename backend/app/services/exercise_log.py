@@ -8,6 +8,7 @@ from app.crud import objective as objective_crud
 from app.models import ExerciseLog, RecordedMetric
 from app.schemas.exercise_log import ExerciseLogIn
 from app.services.metric import check_recorded_metrics
+from app.services.objective import SESSIONS_UNIT
 
 
 async def _check_activity(
@@ -49,7 +50,7 @@ async def check_objective_metrics(
     entered = {(metric.name, metric.unit) for metric in metrics}
     for objective in await objective_crud.active_for(user_id, data.activity_id, data.date.date()):
         for target in objective.metrics:
-            if (target.name, target.unit) not in entered:
+            if target.unit != SESSIONS_UNIT and (target.name, target.unit) not in entered:
                 raise HTTPException(
                     status_code=422,
                     detail=f"L'objectif « {objective.name} » est actif : "

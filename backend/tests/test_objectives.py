@@ -1,6 +1,7 @@
-"""Objectifs : création (B17, B18), RG3 et chevauchement interdit (B19, RG4)."""
+"""Objectifs : création (B17, B18), RG3, chevauchement (B19, RG4), avancement et état (B22, B23, RG6, RG7)."""
 
 from collections.abc import Iterator
+from datetime import date, timedelta
 
 import pytest
 from beanie import PydanticObjectId
@@ -8,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.core.deps import get_current_user
 from app.main import app
-from app.models import Objective, SportActivity
+from app.models import ExerciseLog, Objective, SportActivity
 from app.models.user import Role, User
 
 
@@ -27,6 +28,7 @@ def me(client: TestClient) -> Iterator[PydanticObjectId]:
     yield user.id
     app.dependency_overrides.clear()
     client.portal.call(Objective.find(Objective.user_id == user.id).delete)
+    client.portal.call(ExerciseLog.find(ExerciseLog.user_id == user.id).delete)
 
 
 def catalogue(client: TestClient, name: str) -> str:
@@ -97,3 +99,86 @@ def test_cannot_read_objective_of_another_user(client: TestClient, me) -> None: 
         assert client.get("/objectives").json() == []
     finally:
         client.portal.call(other.delete)
+
+
+def log(client: TestClient, activity: str, day: str | date, km: float) -> None:
+    body = {
+        "date": f"{day}T08:00:00Z",
+        "difficulty": 2,
+        "activity_id": activity,
+        "metrics": [{"name": "Distance", "value": km, "unit": "km"}],
+    }
+    assert client.post("/exercise-logs", json=body).status_code == 201
+
+
+def test_progress_counts_only_sessions_of_the_period(client: TestClient, me) -> None:  # RG6, RG7
+    course = catalogue(client, "Course à pied")
+    created = client.post("/objectives", json=objective(course, "2026-03-01", "2026-03-31")).json()
+    for day, km in [("2026-02-28", 10), ("2026-03-01", 30), ("2026-03-31", 30), ("2026-04-01", 50)]:
+        log(client, course, day, km)
+
+    result = client.get(f"/objectives/{created['id']}").json()
+    assert result["progress_by_metric"][0]["current_value"] == 60
+    assert result["progress"] == 60
+    assert result["sessions_count"] == 2
+    assert result["status"] == "echoue"  # période finie sans atteindre 100 km
+    assert [p["value"] for p in result["points"]] == [30, 60]
+
+    log(client, course, "2026-03-20", 40)
+    result = client.get(f"/objectives/{created['id']}").json()
+    assert (result["progress"], result["status"]) == (100, "atteint")
+
+
+def test_projection_and_late_alert(client: TestClient, me) -> None:  # B27, B28
+    course = catalogue(client, "Course à pied")
+    today = date.today()
+    body = objective(course, str(today - timedelta(days=9)), str(today + timedelta(days=20)))
+    created = client.post("/objectives", json=body).json()
+    assert created["status"] == "en_cours"
+    assert created["late"] is True  # aucune séance : pas de date prévue
+
+    log(client, course, today - timedelta(days=5), 20)  # 20 km en 10 jours, soit 2 km par jour
+    result = client.get(f"/objectives/{created['id']}").json()
+    assert result["projected_date"] == str(today + timedelta(days=40))
+    assert result["late"] is True
+
+    log(client, course, today, 60)  # 80 km en 10 jours : 20 km restants à 8 km par jour
+    result = client.get(f"/objectives/{created['id']}").json()
+    assert result["projected_date"] == str(today + timedelta(days=3))
+    assert result["late"] is False
+
+
+def test_sessions_count_target(client: TestClient, me) -> None:
+    course = catalogue(client, "Course à pied")
+    body = objective(course, "2026-06-01", "2026-06-30")
+    body["metrics"] = [{"name": "Nombre de séances", "target_value": 4, "unit": "séances"}]
+    created = client.post("/objectives", json=body).json()
+    for day in ("2026-06-02", "2026-06-09"):
+        assert client.post("/exercise-logs", json={"date": f"{day}T08:00:00Z", "difficulty": 1,
+                                                   "activity_id": course, "metrics": []}).status_code == 201
+    assert client.get(f"/objectives/{created['id']}").json()["progress"] == 50
+
+
+def test_update_objective_keeps_rules(client: TestClient, me) -> None:  # B23
+    course = catalogue(client, "Course à pied")
+    march = client.post("/objectives", json=objective(course, "2026-03-01", "2026-03-31")).json()
+    client.post("/objectives", json=objective(course, "2026-04-01", "2026-04-30"))
+
+    response = client.put(f"/objectives/{march['id']}", json=objective(course, "2026-03-01", "2026-03-20", 80))
+    assert response.status_code == 200
+    assert response.json()["metrics"][0]["target_value"] == 80
+    response = client.put(f"/objectives/{march['id']}", json=objective(course, "2026-03-01", "2026-04-10"))
+    assert response.status_code == 409
+
+
+def test_abandoned_objective_is_past_and_frees_the_period(client: TestClient, me) -> None:  # B23
+    course = catalogue(client, "Course à pied")
+    created = client.post("/objectives", json=objective(course, "2026-03-01", "2026-03-31")).json()
+    result = client.post(f"/objectives/{created['id']}/abandon").json()
+    assert result["status"] == "abandonne"
+
+    # Il ne bloque plus la période (RG4) et ses métriques ne sont plus obligatoires (RG5)
+    assert client.post("/objectives", json=objective(course, "2026-03-10", "2026-04-10")).status_code == 201
+    assert client.post("/exercise-logs", json={"date": "2026-03-05T08:00:00Z", "difficulty": 1,
+                                               "activity_id": course, "metrics": []}).status_code == 201
+    assert client.put(f"/objectives/{created['id']}", json=objective(course, "2026-05-01", "2026-05-31")).status_code == 409
