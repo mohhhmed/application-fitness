@@ -80,6 +80,28 @@ class UserUpdate(BaseModel):
         return value
 
 
+class PasswordChangeRequest(BaseModel):
+    """Changement de mot de passe : l'ancien est requis pour confirmer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_must_contain_digit(cls, value: str) -> str:
+        return check_password_rules(value)
+
+
+class AccountDeleteRequest(BaseModel):
+    """Archivage de son propre compte : le mot de passe confirme l'action."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=128)
+
+
 class AdminUserUpdate(BaseModel):
     """Champs modifiables par un admin sur n'importe quel compte."""
 
