@@ -5,7 +5,8 @@ export const colors = {
   card: '#FFFFFF',
   accent: '#B7E93B',
   text: '#111111',
-  textMuted: '#8A8D90',
+  textMuted: '#6B6E72', // contraste 4,5:1 minimum sur le fond clair
+  textMutedOnDark: '#A3A9B0', // idem sur le fond sombre
   border: '#E2E3E0',
   danger: '#D64545',
 } as const;

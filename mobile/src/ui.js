@@ -7,7 +7,7 @@ export const C = {
   bg: '#F8F8F6',
   ink: '#0F1419',
   lime: '#B7FF3B',
-  mute: '#8A8D8A',
+  mute: '#6B6E6B', // contraste 4,5:1 minimum sur le fond clair
   line: '#D4D5D3',
   soft: '#EAEAE9',
   off: '#E6E7E5',
