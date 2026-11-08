@@ -48,7 +48,7 @@ function ProfileEditor({ user, onboarding }: { user: User; onboarding: boolean }
     try {
       const patch = profilePatch(form, user);
       if (Object.keys(patch).length) await saveProfile(patch);
-      if (onboarding) router.replace('/activites');
+      if (onboarding) router.replace('/onboarding-activites');
       else setSaved(true);
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Enregistrement impossible. Vérifiez votre connexion et réessayez.');
@@ -67,7 +67,7 @@ function ProfileEditor({ user, onboarding }: { user: User; onboarding: boolean }
               onBack={() => { if (!saving) router.replace('/journal'); }}
             />
             {onboarding && (
-              <Pressable style={styles.skip} disabled={saving} onPress={() => router.replace('/activites')} accessibilityRole="button">
+              <Pressable style={styles.skip} disabled={saving} onPress={() => router.replace('/onboarding-activites')} accessibilityRole="button">
                 <Text style={styles.skipText}>Passer</Text>
               </Pressable>
             )}
