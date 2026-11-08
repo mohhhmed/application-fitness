@@ -6,7 +6,7 @@ import { Button } from '../components/ui/Button';
 import { useAuth } from '../lib/auth';
 import { colors, radius, spacing } from '../lib/theme';
 
-/** Écran d'accueil (visiteur) : argumentaire + accès inscription/connexion. Connecté : le journal. */
+/** Écran d'accueil (visiteur) : argumentaire + accès inscription/connexion. Connecté : l'accueil. */
 export default function WelcomeScreen() {
   const { user, loading } = useAuth();
 
@@ -17,7 +17,7 @@ export default function WelcomeScreen() {
       </View>
     );
   }
-  if (user) return <Redirect href="/journal" />;
+  if (user) return <Redirect href="/accueil" />;
 
   return (
     <SafeAreaView style={styles.safe}>
