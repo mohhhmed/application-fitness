@@ -4,7 +4,7 @@ import test from 'node:test';
 import { ageFromBirthDate, birthDateToISO, profileForm, profilePatch, validateProfile } from './profile.ts';
 
 const today = new Date(2026, 10, 3);
-const user = { birth_date: '1997-05-14', sex: 'female', height: 168, weight: 61, level: 'intermediate' };
+const user = { birth_date: '1997-05-14', sex: 'female', height: 168, weight: 61 };
 
 
 test('âge calculé avant, le jour et après un anniversaire', () => {
@@ -51,9 +51,9 @@ test('les dates futures et les âges supérieurs à 120 ans sont refusés', () =
 });
 
 test('vider les champs facultatifs les efface explicitement', () => {
-  const form = { birthDate: '', sex: '', height: '', weight: '', level: '' };
+  const form = { birthDate: '', sex: '', height: '', weight: '' };
   assert.deepEqual(validateProfile(form, today), {});
-  assert.deepEqual(profilePatch(form, user), { birth_date: null, height: null, weight: null, sex: null, level: null });
+  assert.deepEqual(profilePatch(form, user), { birth_date: null, height: null, weight: null, sex: null });
 });
 
 test('les valeurs hors limites ou invalides sont refusées', () => {
@@ -67,24 +67,22 @@ test('les valeurs hors limites ou invalides sont refusées', () => {
 
 test('les bornes API et les décimales françaises sont acceptées', () => {
   for (const form of [
-    { birthDate: '', sex: '', height: '30', weight: '1', level: '' },
-    { birthDate: '03/11/1906', sex: 'male', height: '300', weight: '700', level: 'advanced' },
-    { birthDate: '14/05/1997', sex: 'female', height: '168,5', weight: '61,5', level: 'intermediate' },
+    { birthDate: '', sex: '', height: '30', weight: '1' },
+    { birthDate: '03/11/1906', sex: 'male', height: '300', weight: '700' },
+    { birthDate: '14/05/1997', sex: 'female', height: '168,5', weight: '61,5' },
   ]) assert.deepEqual(validateProfile(form, today), {});
 });
 
 test('les anciennes valeurs françaises sont affichées sans réécriture', () => {
-  const previous = { ...user, level: 'Débutant', sex: 'Femme' };
+  const previous = { ...user, sex: 'Femme' };
   const form = profileForm(previous);
-  assert.equal(form.level, 'beginner');
   assert.equal(form.sex, 'female');
   assert.deepEqual(profilePatch(form, previous), {});
 });
 
-test('les niveaux et sexes inconnus existants sont préservés', () => {
-  const previous = { ...user, level: 'expert', sex: 'non-binaire' };
+test('les sexes inconnus existants sont préservés', () => {
+  const previous = { ...user, sex: 'non-binaire' };
   const form = profileForm(previous);
-  assert.equal(form.level, 'expert');
   assert.equal(form.sex, 'non-binaire');
   assert.deepEqual(profilePatch(form, previous), {});
 });

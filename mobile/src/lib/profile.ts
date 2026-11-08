@@ -1,13 +1,7 @@
 import type { ProfileUpdate, User } from './api';
 
-export type ProfileForm = { birthDate: string; sex: string; height: string; weight: string; level: string };
+export type ProfileForm = { birthDate: string; sex: string; height: string; weight: string };
 export type ProfileErrors = Partial<Record<keyof ProfileForm, string>>;
-
-export const LEVELS = [
-  { value: 'beginner', label: 'Débutant', hint: 'Pour démarrer ou reprendre une activité sportive.' },
-  { value: 'intermediate', label: 'Intermédiaire', hint: 'Pratique régulière depuis plus de 6 mois.' },
-  { value: 'advanced', label: 'Confirmé', hint: 'Pratique régulière et entraînement soutenu.' },
-] as const;
 
 export const SEXES = [
   { value: '', label: 'Non renseigné' },
@@ -34,14 +28,12 @@ export function ageFromBirthDate(birthDate: string | null, today = new Date()): 
 }
 
 export function profileForm(user: User): ProfileForm {
-  const level = LEVELS.find((item) => item.value === user.level || item.label.toLowerCase() === user.level?.toLowerCase());
   const sex = SEXES.find((item) => item.value === user.sex || item.label.toLowerCase() === user.sex?.toLowerCase());
   return {
     birthDate: user.birth_date ? user.birth_date.split('-').reverse().join('/') : '',
     sex: sex?.value ?? user.sex ?? '',
     height: user.height == null ? '' : String(user.height),
     weight: user.weight == null ? '' : String(user.weight),
-    level: level?.value ?? user.level ?? '',
   };
 }
 
@@ -72,8 +64,6 @@ export function profilePatch(form: ProfileForm, user: User): ProfileUpdate {
     const value = form[field].trim() ? Number(form[field].replace(',', '.')) : null;
     if (value !== (user[field] ?? null)) patch[field] = value;
   }
-  for (const field of ['sex', 'level'] as const) {
-    if (form[field] !== initial[field]) patch[field] = form[field] || null;
-  }
+  if (form.sex !== initial.sex) patch.sex = form.sex || null;
   return patch;
 }

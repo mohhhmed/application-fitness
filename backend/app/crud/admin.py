@@ -215,7 +215,6 @@ async def get_user_detail(user: User) -> AdminUserDetail:
         sex=user.sex,
         height=user.height,
         weight=user.weight,
-        level=user.level,
         objectives_total=await Objective.find(Objective.user_id == user.id).count(),
         objectives_in_progress=await Objective.find(
             {"user_id": user.id, **_objectives_in_progress_filter()}

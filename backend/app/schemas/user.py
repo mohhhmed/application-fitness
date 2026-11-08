@@ -18,7 +18,6 @@ class UserOut(BaseModel):
     sex: str | None = None
     height: float | None = None
     weight: float | None = None
-    level: str | None = None
     chosen_activity_ids: list[PydanticObjectId] = []
     role: Role
     is_active: bool
@@ -60,7 +59,6 @@ class UserUpdate(BaseModel):
     sex: str | None = Field(default=None, min_length=1, max_length=30)
     height: float | None = Field(default=None, ge=30, le=300, allow_inf_nan=False, description="Taille en cm")
     weight: float | None = Field(default=None, ge=1, le=700, allow_inf_nan=False, description="Poids en kg")
-    level: str | None = Field(default=None, min_length=1, max_length=50)
     chosen_activity_ids: list[PydanticObjectId] | None = Field(default=None, max_length=50)
 
     @field_validator("birth_date")

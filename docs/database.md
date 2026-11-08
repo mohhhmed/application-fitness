@@ -32,7 +32,6 @@ classDiagram
         str sex ?
         float height ? (cm)
         float weight ? (kg)
-        str level ?
         datetime created_at
     }
     class SportActivity {
@@ -120,7 +119,6 @@ classDiagram
 | `birth_date` | date, facultatif | l'âge se calcule à partir de cette date |
 | `sex` | texte, facultatif | |
 | `height` / `weight` | nombre, facultatif | cm / kg |
-| `level` | texte, facultatif | Niveau sportif de la personne (ex. `beginner`, `intermediate`, `advanced`). Valeurs à définir. ≠ `difficulty` d'une séance |
 | `chosen_activity_ids` | liste d'ids | Activités du catalogue cochées dans « Suggestions » : elles s'ajoutent à « Mes activités ». `GET /activities/chosen`, `POST /activities/{id}/choose` |
 | `created_at` | date et heure | rempli automatiquement |
 

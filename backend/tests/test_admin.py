@@ -57,7 +57,7 @@ def athletes(client: TestClient, tag: str) -> Iterator[list[User]]:
 
     async def create() -> list[User]:
         lea = await User(first_name="Léa", last_name=f"Martin{tag}", email=f"lea-{tag}@example.com",
-                         hashed_password="x", birth_date=date(1990, 1, 1), level="Débutant").insert()
+                         hashed_password="x", birth_date=date(1990, 1, 1)).insert()
         marc = await User(first_name="Marc", last_name=f"Dubois{tag}", email=f"marc-{tag}@example.com",
                           hashed_password="x", is_active=False).insert()
         activity = await SportActivity(name=f"Trail {tag}", user_id=lea.id).insert()
@@ -172,7 +172,6 @@ def test_user_detail(client: TestClient, athletes: list[User]) -> None:
     assert detail["sessions_count"] == 3
     assert detail["objectives_total"] == 1
     assert detail["objectives_in_progress"] == 1
-    assert detail["level"] == "Débutant"
     assert detail["age"] >= 30
 
 
