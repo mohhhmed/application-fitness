@@ -22,9 +22,10 @@ export type User = {
   height: number | null;
   weight: number | null;
   level: string | null;
+  chosen_activity_ids: string[];
 };
 
-export type ProfileUpdate = Partial<Pick<User, 'birth_date' | 'sex' | 'height' | 'weight' | 'level'>>;
+export type ProfileUpdate = Partial<Pick<User, 'birth_date' | 'sex' | 'height' | 'weight' | 'level' | 'chosen_activity_ids'>>;
 
 export const updateProfile = (input: ProfileUpdate) =>
   api<User>('/users/me', { method: 'PATCH', body: JSON.stringify(input) });

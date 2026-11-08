@@ -19,6 +19,7 @@ class UserOut(BaseModel):
     height: float | None = None
     weight: float | None = None
     level: str | None = None
+    chosen_activity_ids: list[PydanticObjectId] = []
     role: Role
     is_active: bool
 
@@ -60,6 +61,7 @@ class UserUpdate(BaseModel):
     height: float | None = Field(default=None, ge=30, le=300, allow_inf_nan=False, description="Taille en cm")
     weight: float | None = Field(default=None, ge=1, le=700, allow_inf_nan=False, description="Poids en kg")
     level: str | None = Field(default=None, min_length=1, max_length=50)
+    chosen_activity_ids: list[PydanticObjectId] | None = Field(default=None, max_length=50)
 
     @field_validator("birth_date")
     @classmethod
@@ -78,6 +80,28 @@ class UserUpdate(BaseModel):
         if value is None:
             raise ValueError("L'adresse e-mail ne peut pas être vide")
         return value
+
+
+class PasswordChangeRequest(BaseModel):
+    """Changement de mot de passe : l'ancien est requis pour confirmer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("new_password")
+    @classmethod
+    def password_must_contain_digit(cls, value: str) -> str:
+        return check_password_rules(value)
+
+
+class AccountDeleteRequest(BaseModel):
+    """Archivage de son propre compte : le mot de passe confirme l'action."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=128)
 
 
 class AdminUserUpdate(BaseModel):

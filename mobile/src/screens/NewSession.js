@@ -5,7 +5,7 @@ import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
 import { ACTIVITIES, actOf, createLog, loadActivities, updateLog } from '../api';
 import { RESSENTI, inputValue, metric, toNum } from '../utils';
 import { Button, C, Chip, Field, Header, Screen } from '../ui';
-import { createMetric, getMetrics, getTrackedMetrics, setTrackedMetrics } from '../services/metrics';
+import { createMetric, getTrackedMetrics } from '../services/metrics';
 
 // ── Calendrier popup ────────────────────────────────────────────────────────
 const JOURS_COURT = ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'];
@@ -107,7 +107,6 @@ export default function NewSession({ log, nav }) {
   const [note, setNote] = useState(log?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const [mine, setMine] = useState(null); // formulaire « ma métrique » { name, unit } ; null = fermé
 
   const setF = (i, patch) => setFields((fs) => fs.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const add = (f) => setFields((fs) => [...fs, { ...f, value: '' }]);
@@ -152,21 +151,6 @@ export default function NewSession({ log, nav }) {
     }, [act, log])
   );
 
-  // Crée une métrique personnelle, la suit pour cette activité (avec les champs déjà affichés) et ajoute son champ
-  const createMine = async () => {
-    setErr('');
-    try {
-      const created = await createMetric(mine.name.trim(), mine.unit.trim());
-      const all = [...(await getMetrics()), created];
-      const names = [...new Set(['Durée', ...fields.map((f) => f.name.trim()), created.name])];
-      await setTrackedMetrics(act._id, names.map((n) => all.find((m) => m.name === n)?.id).filter(Boolean));
-      add({ name: created.name, unit: created.unit });
-      setMine(null);
-    } catch (e) {
-      setErr(e.message);
-    }
-  };
-
   // RG2 : date future refusée (le serveur la refuse aussi)
   const today = new Date(new Date().setHours(23, 59, 59, 999));
   const dateErr = selectedDate > today ? 'Une séance ne peut pas être datée dans le futur.' : '';
@@ -186,7 +170,7 @@ export default function NewSession({ log, nav }) {
     }
     const list = fields
       .filter((f) => f.name.trim() && !isNaN(toNum(f.name, f.value)))
-      .map((f) => ({ name: f.name.trim(), value: toNum(f.name, f.value), unit: f.unit }));
+      .map((f) => ({ name: f.name.trim(), value: toNum(f.name, f.value), unit: (f.unit ?? '').trim(), custom: f.custom }));
     const body = {
       activity_id: act._id,
       date: new Date(Math.min(when, Date.now())).toISOString(),
@@ -195,6 +179,9 @@ export default function NewSession({ log, nav }) {
       metrics: [...list.slice(0, 1), { name: 'Durée', value: minutes, unit: 'min' }, ...list.slice(1)],
     };
     try {
+      // « + Autre » : la métrique saisie est créée dans le catalogue si elle n'existe pas encore
+      for (const m of list.filter((item) => item.custom)) await createMetric(m.name, m.unit).catch(() => {});
+      body.metrics = body.metrics.map(({ custom, ...m }) => m);
       if (log) await updateLog(log._id, body);
       else await createLog(body);
       nav('journal');
@@ -208,7 +195,12 @@ export default function NewSession({ log, nav }) {
     <Screen>
       <Header title={log ? 'Modifier la séance' : 'Nouvelle séance'} icon="close" onPress={() => nav(log ? 'session' : 'journal', log)} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {!!err && <Text style={st.serverErr}>{err}</Text>}
+        {!!err && (
+          <View style={[st.error, st.serverErr]}>
+            <Icon name="alert-circle" size={20} color={C.ink} />
+            <Text style={st.errorTxt}>{err}</Text>
+          </View>
+        )}
         <ScrollView contentContainerStyle={st.body} keyboardShouldPersistTaps="handled">
 
           {/* Choix de l'activité (catalogue + personnelles) */}
@@ -249,9 +241,6 @@ export default function NewSession({ log, nav }) {
             <Text style={st.caps}>MÉTRIQUES</Text>
             <Text style={st.hint}>Aucun objectif actif : saisie libre</Text>
           </View>
-          <View style={st.chips}>
-            <Chip small label="Choisir les métriques suivies" onPress={() => nav('metrics', act)} />
-          </View>
           <View style={st.row}>
             {fields.map((f, i) => (
               <Field
@@ -268,28 +257,25 @@ export default function NewSession({ log, nav }) {
                 onChangeText={(value) => setF(i, { value })}
                 placeholder="0"
                 keyboardType={f.name === 'Allure' ? 'numbers-and-punctuation' : 'decimal-pad'}
-                suffix={f.unit}
+                suffix={
+                  f.custom ? (
+                    <TextInput style={st.unitInput} placeholder="unité" placeholderTextColor="#A9ABA9" value={f.unit} onChangeText={(unit) => setF(i, { unit })} />
+                  ) : (
+                    f.unit
+                  )
+                }
               />
             ))}
           </View>
           <View style={st.chips}>
-            <Chip small label={mine ? 'Annuler' : 'Ajouter une métrique'} onPress={() => setMine(mine ? null : { name: '', unit: '' })} />
+            {act.name === 'Musculation' && !fields.some((f) => f.name === 'Séries') && (
+              <Chip small label="+ Séries" onPress={() => add({ name: 'Séries', unit: 'séries' })} />
+            )}
+            {act.name === 'Musculation' && !fields.some((f) => f.name === 'Calories') && (
+              <Chip small label="+ Calories" onPress={() => add({ name: 'Calories', unit: 'kcal' })} />
+            )}
+            <Chip small label="+ Autre" onPress={() => add({ name: '', unit: '', custom: true })} />
           </View>
-          {mine && (
-            <View style={st.row}>
-              <Field style={st.half} label="Nom" value={mine.name} onChangeText={(name) => setMine({ ...mine, name })} placeholder="Ex. Pompes" />
-              <Field style={st.half} label="Unité" value={mine.unit} onChangeText={(unit) => setMine({ ...mine, unit })} placeholder="Ex. reps" />
-              <View style={st.chips}>
-                <Chip small label="Créer la métrique" on={!!(mine.name.trim() && mine.unit.trim())} onPress={() => mine.name.trim() && mine.unit.trim() && createMine()} />
-              </View>
-            </View>
-          )}
-          {act.name === 'Musculation' && (
-            <View style={st.chips}>
-              {!fields.some((f) => f.name === 'Séries') && <Chip small label="+ Séries" onPress={() => add({ name: 'Séries', unit: 'séries' })} />}
-              {!fields.some((f) => f.name === 'Calories') && <Chip small label="+ Calories" onPress={() => add({ name: 'Calories', unit: 'kcal' })} />}
-            </View>
-          )}
 
           <Text style={[st.labelTxt, { marginTop: 20 }]}>Ressenti</Text>
           <View style={st.seg}>
@@ -337,12 +323,13 @@ const st = StyleSheet.create({
   caps: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: C.mute },
   hint: { fontSize: 13, color: C.mute },
   labelTxt: { fontSize: 14, fontWeight: '600', color: C.ink, marginBottom: 8 },
+  unitInput: { minWidth: 48, fontSize: 14, fontWeight: '600', color: C.mute, textAlign: 'right', padding: 0 },
   labelInput: { fontSize: 14, fontWeight: '600', color: C.ink, marginBottom: 8, padding: 0 },
   seg: { flexDirection: 'row', backgroundColor: C.soft, borderRadius: 16, padding: 4 },
   segItem: { flex: 1, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
   segOn: { backgroundColor: C.bg, borderColor: C.line },
   segTxt: { fontSize: 15, fontWeight: '600', color: C.mute },
-  serverErr: { marginHorizontal: 24, marginTop: 8, fontSize: 14, fontWeight: '600', color: '#C0392B' },
+  serverErr: { marginHorizontal: 24, marginTop: 8, marginBottom: 0 },
   foot: { paddingHorizontal: 24, paddingBottom: 24, paddingTop: 8 },
 });
 
