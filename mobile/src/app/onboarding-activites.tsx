@@ -66,7 +66,7 @@ export default function OnboardingActivitiesScreen() {
     setError('');
     try {
       await saveProfile({ chosen_activity_ids: selected });
-      router.replace('/journal');
+      router.replace('/accueil');
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Enregistrement impossible. Réessayez.');
     } finally {
@@ -82,7 +82,7 @@ export default function OnboardingActivitiesScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View>
           <ScreenHeader step={{ current: 3, total: 3 }} />
-          <Pressable style={styles.skip} disabled={saving} onPress={() => router.replace('/journal')} accessibilityRole="button">
+          <Pressable style={styles.skip} disabled={saving} onPress={() => router.replace('/accueil')} accessibilityRole="button">
             <Text style={styles.skipText}>Plus tard</Text>
           </Pressable>
         </View>
