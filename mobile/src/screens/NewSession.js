@@ -283,6 +283,10 @@ export default function NewSession({ log, activityId, nav }) {
             <Text style={st.caps}>MÉTRIQUES</Text>
             <Text style={st.hint}>{objectives.length ? 'Objectif actif : métriques obligatoires' : 'Aucun objectif actif : saisie libre'}</Text>
           </View>
+          {/* Cocher / décocher les métriques suivies pour l'activité, ou en créer une */}
+          <View style={st.chips}>
+            <Chip small label="Choisir les métriques suivies" onPress={() => act && nav('metrics', act)} />
+          </View>
           <View style={st.row}>
             {allFields.map((f, i) => (
               <Field
