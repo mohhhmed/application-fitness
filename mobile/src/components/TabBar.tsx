@@ -9,9 +9,9 @@ import { colors } from '../lib/theme';
 type IconName = keyof typeof Icon.glyphMap;
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-// Onglets de la maquette, dans l'ordre. Le « + » du milieu ouvre une nouvelle séance.
+// Onglets dans l'ordre (l'Accueil est le journal des séances). Le « + » du milieu ouvre une nouvelle séance.
 const TABS: Record<string, { label: string; icon: IconName }> = {
-  accueil: { label: 'Accueil', icon: 'home-outline' },
+  journal: { label: 'Accueil', icon: 'home-outline' },
   activites: { label: 'Activités', icon: 'heart-pulse' },
   objectifs: { label: 'Objectifs', icon: 'bullseye-arrow' },
   compte: { label: 'Profil', icon: 'account-outline' },

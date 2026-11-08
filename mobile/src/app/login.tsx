@@ -24,7 +24,7 @@ export default function LoginScreen() {
     setLoading(true);
     try {
       await signIn(email.trim(), password);
-      router.replace('/accueil');
+      router.replace('/journal');
     } catch (e) {
       setError(
         e instanceof ApiError && e.status === 401

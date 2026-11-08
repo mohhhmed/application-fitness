@@ -11,7 +11,7 @@ export default function TabsLayout() {
 
   return (
     <Tabs screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
-      <Tabs.Screen name="accueil" />
+      <Tabs.Screen name="journal" />
       <Tabs.Screen name="activites" />
       <Tabs.Screen name="objectifs" />
       <Tabs.Screen name="compte" />
