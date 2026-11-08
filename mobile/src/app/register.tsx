@@ -45,7 +45,10 @@ export default function RegisterScreen() {
       router.replace({ pathname: '/profil', params: { onboarding: '1' } });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setError('Un compte existe déjà avec cet e-mail.');
-      else if (e instanceof ApiError && e.status === 422) setError(e.message);
+      else if (e instanceof ApiError && e.status === 422) {
+        // Le serveur répond en anglais pour une adresse refusée (domaine réservé, format)
+        setError(/email/i.test(e.message) ? 'Adresse e-mail invalide.' : e.message);
+      }
       else setError('Inscription impossible. Vérifiez votre connexion et réessayez.');
     } finally {
       setLoading(false);
