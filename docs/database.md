@@ -121,6 +121,7 @@ classDiagram
 | `sex` | texte, facultatif | |
 | `height` / `weight` | nombre, facultatif | cm / kg |
 | `level` | texte, facultatif | Niveau sportif de la personne (ex. `beginner`, `intermediate`, `advanced`). Valeurs à définir. ≠ `difficulty` d'une séance |
+| `chosen_activity_ids` | liste d'ids | Activités du catalogue cochées dans « Suggestions » : elles s'ajoutent à « Mes activités ». `GET /activities/chosen`, `POST /activities/{id}/choose` |
 | `created_at` | date et heure | rempli automatiquement |
 
 ### `sport_activities` : `app/models/sport_activity.py`

@@ -33,3 +33,10 @@ export const archiveActivity = (id: string) =>
   api<SportActivity>(`/activities/${id}`, {
     method: "DELETE",
   });
+
+// Ids des activités du catalogue cochées par l'utilisateur (« Mes activités »)
+export const getChosenActivityIds = () => api<string[]>("/activities/chosen");
+
+// Coche une activité du catalogue
+export const chooseActivity = (id: string) =>
+  api<SportActivity>(`/activities/${id}/choose`, { method: "POST" });
