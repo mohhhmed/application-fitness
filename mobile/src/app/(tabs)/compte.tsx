@@ -128,8 +128,6 @@ function AccountHub({ user }: { user: User }) {
             disabled={exporting}
           />
           <Separator />
-          <Row label="Consentement données de santé" value={user.health_data_consent ? 'Accordé' : 'Non accordé'} />
-          <Separator />
           <Row label="Mot de passe" onPress={() => setPasswordModal(true)} />
         </View>
 
