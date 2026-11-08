@@ -19,6 +19,7 @@ class UserOut(BaseModel):
     height: float | None = None
     weight: float | None = None
     chosen_activity_ids: list[PydanticObjectId] = []
+    health_data_consent: bool = False
     role: Role
     is_active: bool
 
