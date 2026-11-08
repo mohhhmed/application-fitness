@@ -111,29 +111,6 @@ function FilterPicker({ visible, onApply, onClose, onClear }) {
   );
 }
 
-// ── Barre de navigation ──────────────────────────────────────────────────────
-const TABS = [['Accueil', 'home-outline'], ['Activités', 'heart-pulse'], null, ['Objectifs', 'bullseye'], ['Profil', 'account-outline']];
-
-function TabBar({ onAdd, onActivities, onProfile }) {
-  const press = { Activités: onActivities, Profil: onProfile };
-  return (
-    <View style={st.tabs}>
-      {TABS.map((t) =>
-        t ? (
-          <Pressable key={t[0]} style={st.tab} onPress={press[t[0]]}>
-            <Icon name={t[1]} size={26} color={t[0] === 'Accueil' ? C.ink : C.mute} />
-            <Text style={[st.tabTxt, t[0] === 'Accueil' && { color: C.ink, fontWeight: '700' }]}>{t[0]}</Text>
-          </Pressable>
-        ) : (
-          <Pressable key="add" style={st.add} onPress={onAdd}>
-            <Icon name="plus" size={30} color={C.ink} />
-          </Pressable>
-        )
-      )}
-    </View>
-  );
-}
-
 // ── Écran principal ──────────────────────────────────────────────────────────
 export default function Journal({ nav }) {
   const [activities, setActivities] = useState([]);
@@ -298,8 +275,6 @@ export default function Journal({ nav }) {
         ))}
       </ScrollView>
 
-      <TabBar onAdd={() => nav('new')} onActivities={() => nav('activities')} onProfile={() => nav('profile')} />
-
       {/* Modal calendrier de filtre */}
       <FilterPicker
         visible={showFilter}
@@ -336,10 +311,6 @@ const st = StyleSheet.create({
   sub: { fontSize: 13, color: C.mute, marginTop: 2 },
   feel: { fontSize: 14, color: C.mute, marginRight: 4 },
   empty: { textAlign: 'center', color: C.mute, marginTop: 40, fontSize: 15 },
-  tabs: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', borderTopWidth: 1, borderTopColor: '#D8D9D7', paddingTop: 8, paddingBottom: 12 },
-  tab: { alignItems: 'center', gap: 2, width: 64 },
-  tabTxt: { fontSize: 11, fontWeight: '600', color: C.mute },
-  add: { width: 60, height: 60, borderRadius: 22, backgroundColor: C.lime, alignItems: 'center', justifyContent: 'center' },
 });
 
 const fp = StyleSheet.create({

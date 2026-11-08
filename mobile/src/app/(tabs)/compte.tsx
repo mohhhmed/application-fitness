@@ -1,4 +1,4 @@
-// Écran "/compte" : hub Profil de la maquette (données, confidentialité, déconnexion, suppression).
+// Onglet « Profil » ("/compte") : hub Profil de la maquette (données, confidentialité, déconnexion, suppression).
 import * as FileSystem from 'expo-file-system/legacy';
 import { Redirect, router } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
@@ -7,16 +7,15 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button } from '../components/ui/Button';
-import { Notice } from '../components/ui/Notice';
-import { ScreenHeader } from '../components/ui/ScreenHeader';
-import { TextField } from '../components/ui/TextField';
-import { accountApi, ApiError, type User } from '../lib/api';
-import { useAuth } from '../lib/auth';
-import { ageFromBirthDate } from '../lib/profile';
-import { colors, radius, spacing } from '../lib/theme';
-import { passwordError, PASSWORD_HINT } from '../lib/validation';
-import { getActivities } from '../services/activities';
+import { Button } from '../../components/ui/Button';
+import { Notice } from '../../components/ui/Notice';
+import { TextField } from '../../components/ui/TextField';
+import { accountApi, ApiError, type User } from '../../lib/api';
+import { useAuth } from '../../lib/auth';
+import { ageFromBirthDate } from '../../lib/profile';
+import { colors, radius, spacing } from '../../lib/theme';
+import { passwordError, PASSWORD_HINT } from '../../lib/validation';
+import { getActivities } from '../../services/activities';
 
 const REMINDERS_KEY = 'reminders_enabled';
 
@@ -88,8 +87,6 @@ function AccountHub({ user }: { user: User }) {
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView contentContainerStyle={styles.content}>
-        <ScreenHeader onBack={() => router.replace('/journal')} />
-
         <View style={styles.identity}>
           <View style={styles.avatar}><Text style={styles.avatarText}>{initials(user)}</Text></View>
           <View style={styles.identityText}>
@@ -136,7 +133,7 @@ function AccountHub({ user }: { user: User }) {
         {message ? <Notice title={message} /> : null}
 
         <View style={styles.actions}>
-          <Pressable onPress={async () => { await signOut(); router.replace('/welcome'); }} accessibilityRole="button" style={styles.action}>
+          <Pressable onPress={async () => { await signOut(); router.replace('/'); }} accessibilityRole="button" style={styles.action}>
             <Text style={styles.actionText}>Se déconnecter</Text>
           </Pressable>
           <Pressable onPress={() => setDeleteModal(true)} accessibilityRole="button" style={styles.action}>
@@ -239,7 +236,7 @@ function DeleteModal({ visible, onClose }: { visible: boolean; onClose: () => vo
     try {
       await accountApi.deleteAccount(password);
       await signOut();
-      router.replace('/welcome');
+      router.replace('/');
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Suppression impossible. Réessayez.');
       setSaving(false);

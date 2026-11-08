@@ -38,34 +38,6 @@ const TitleBar = ({ title, onBack, onCreate }) => (
   </View>
 );
 
-const TabBar = ({ onHome, onAdd, onProfile }) => (
-  <View style={st.tabs}>
-    <Pressable style={st.tab} onPress={onHome}>
-      <Icon name="home-outline" size={25} color={C.mute} />
-      <Text style={st.tabTxt}>Accueil</Text>
-    </Pressable>
-
-    <Pressable style={st.tab}>
-      <Icon name="heart-pulse" size={25} color={C.ink} />
-      <Text style={[st.tabTxt, st.tabActive]}>Activités</Text>
-    </Pressable>
-
-    <Pressable style={st.add} onPress={onAdd}>
-      <Icon name="plus" size={30} color={C.ink} />
-    </Pressable>
-
-    <Pressable style={st.tab}>
-      <Icon name="bullseye" size={25} color={C.mute} />
-      <Text style={st.tabTxt}>Objectifs</Text>
-    </Pressable>
-
-    <Pressable style={st.tab} onPress={onProfile}>
-      <Icon name="account-outline" size={25} color={C.mute} />
-      <Text style={st.tabTxt}>Profil</Text>
-    </Pressable>
-  </View>
-);
-
 export default function Activities({ nav }) {
   const [tab, setTab] = useState("Mes activités");
   const [activities, setActivities] = useState([]);
@@ -356,11 +328,6 @@ export default function Activities({ nav }) {
           )}
       </ScrollView>
 
-      <TabBar
-        onHome={() => nav("journal")}
-        onAdd={() => nav("new")}
-        onProfile={() => nav("profile")}
-      />
 
       <Modal
         visible={modalVisible}
@@ -578,36 +545,6 @@ const st = StyleSheet.create({
   retryText: {
     color: C.ink,
     fontWeight: "700",
-  },
-  tabs: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    borderTopWidth: 1,
-    borderTopColor: "#D8D9D7",
-    paddingTop: 8,
-    paddingBottom: 12,
-  },
-  tab: {
-    alignItems: "center",
-    gap: 2,
-    width: 64,
-  },
-  tabTxt: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: C.mute,
-  },
-  tabActive: {
-    color: C.ink,
-  },
-  add: {
-    width: 60,
-    height: 60,
-    borderRadius: 22,
-    backgroundColor: C.lime,
-    alignItems: "center",
-    justifyContent: "center",
   },
   modalOverlay: {
     flex: 1,
