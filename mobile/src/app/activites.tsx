@@ -18,7 +18,7 @@ export default function ActivitiesPage() {
     else if (name === "new") router.push("/new-session");
     else if (name === "stats" && activity)
       router.push({ pathname: "/activite/[id]/stats", params: { id: activity.id, name: activity.name } });
-    else if (name === "profile") router.push("/profil");
+    else if (name === "profile") router.push("/compte");
   };
 
   return <Activities nav={nav} />;
