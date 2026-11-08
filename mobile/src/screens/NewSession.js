@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
@@ -6,6 +6,10 @@ import { ACTIVITIES, actOf, createLog, loadActivities, updateLog } from '../api'
 import { RESSENTI, inputValue, metric, toNum } from '../utils';
 import { Button, C, Chip, Field, Header, Screen } from '../ui';
 import { createMetric, getTrackedMetrics } from '../services/metrics';
+import { SESSIONS_UNIT, getActiveObjectives } from '../services/objectives';
+
+// Date locale au format AAAA-MM-JJ
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ── Calendrier popup ────────────────────────────────────────────────────────
 const JOURS_COURT = ['Di', 'Lu', 'Ma', 'Me', 'Je', 'Ve', 'Sa'];
@@ -80,7 +84,7 @@ const METRICS = {
 // Champs du formulaire : les métriques suivies pour l'activité (GET /activities/{id}/metrics), sinon celles par défaut.
 // La durée a son propre champ.
 const defaults = (a, tracked) =>
-  tracked?.length ? tracked.filter((m) => m.name !== 'Durée').map((m) => ({ name: m.name, unit: m.unit })) : METRICS[a.name] ?? [];
+  tracked?.length ? tracked.filter((m) => m.name !== 'Durée').map((m) => ({ name: m.name, unit: m.unit })) : METRICS[a?.name] ?? [];
 const blank = (a, tracked) => defaults(a, tracked).map((f) => ({ ...f, value: '' }));
 
 // Séance existante -> champs du formulaire (modification)
@@ -95,10 +99,12 @@ const fromLog = (log, tracked) => {
   return [...known, ...extra];
 };
 
-export default function NewSession({ log, nav }) {
+export default function NewSession({ log, activityId, nav }) {
   const duree0 = log && metric(log, 'Durée');
   const [activities, setActivities] = useState(() => ACTIVITIES);
-  const [act, setAct] = useState(() => (log ? actOf(log) : ACTIVITIES[0] || null));
+  const [act, setAct] = useState(() =>
+    log ? actOf(log) : ACTIVITIES.find((a) => String(a._id) === String(activityId)) || ACTIVITIES[0] || null,
+  );
   const [selectedDate, setSelectedDate] = useState(log ? new Date(log.date) : new Date());
   const [showCal, setShowCal] = useState(false);
   const [duree, setDuree] = useState(duree0 ? inputValue(duree0) : '');
@@ -107,8 +113,8 @@ export default function NewSession({ log, nav }) {
   const [note, setNote] = useState(log?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [active, setActive] = useState({ key: '', list: [] }); // objectifs actifs sur l'activité à cette date (RG5)
 
-  const setF = (i, patch) => setFields((fs) => fs.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const add = (f) => setFields((fs) => [...fs, { ...f, value: '' }]);
   const pick = (a) => {
     setAct(a);
@@ -129,7 +135,7 @@ export default function NewSession({ log, nav }) {
         .then((list) => {
           if (!alive) return;
           setActivities(list);
-          const current = act || (log ? actOf(log) : list[0]);
+          const current = act || (log ? actOf(log) : list.find((a) => String(a._id) === String(activityId)) || list[0]);
           if (!act && current) {
             setAct(current);
           }
@@ -148,14 +154,39 @@ export default function NewSession({ log, nav }) {
       return () => {
         alive = false;
       };
-    }, [act, log])
+    }, [act, log, activityId])
   );
+
+  // B20 : objectifs actifs sur l'activité à la date choisie. Leurs métriques deviennent obligatoires (RG5)
+  const day = isoDay(selectedDate);
+  const activeKey = `${act?._id}|${day}`;
+  useEffect(() => {
+    let alive = true;
+    if (act?._id) {
+      getActiveObjectives(act._id, day)
+        .then((list) => { if (alive) setActive({ key: `${act._id}|${day}`, list }); })
+        .catch(() => {});
+    }
+    return () => { alive = false; };
+  }, [act, day]);
+  const objectives = active.key === activeKey ? active.list : [];
+
+  // Métriques exigées par les objectifs actifs (la durée a son propre champ, un nombre de séances se compte seul)
+  const required = objectives
+    .flatMap((o) => o.metrics)
+    .filter((m) => m.unit !== SESSIONS_UNIT && m.name !== 'Durée');
+  const isRequired = (f) => required.some((m) => m.name === f.name && m.unit === f.unit);
+  // Les métriques exigées absentes du formulaire y sont ajoutées
+  const missing = required.filter((m) => !fields.some((f) => f.name === m.name && f.unit === m.unit));
+  const allFields = missing.length ? [...fields, ...missing.map((m) => ({ name: m.name, unit: m.unit, value: '' }))] : fields;
+  const setF = (i, patch) => setFields(allFields.map((f, j) => (j === i ? { ...f, ...patch } : f)));
 
   // RG2 : date future refusée (le serveur la refuse aussi)
   const today = new Date(new Date().setHours(23, 59, 59, 999));
   const dateErr = selectedDate > today ? 'Une séance ne peut pas être datée dans le futur.' : '';
   const minutes = toNum('Durée', duree);
-  const canSave = !busy && !dateErr && minutes > 0 && !!act?._id;
+  const missingRequired = allFields.filter((f) => isRequired(f) && !(toNum(f.name, f.value) > 0));
+  const canSave = !busy && !dateErr && minutes > 0 && !!act?._id && missingRequired.length === 0;
 
   const save = async () => {
     setBusy(true);
@@ -168,7 +199,7 @@ export default function NewSession({ log, nav }) {
       const now = new Date();
       when.setHours(now.getHours(), now.getMinutes());
     }
-    const list = fields
+    const list = allFields
       .filter((f) => f.name.trim() && !isNaN(toNum(f.name, f.value)))
       .map((f) => ({ name: f.name.trim(), value: toNum(f.name, f.value), unit: (f.unit ?? '').trim(), custom: f.custom }));
     const body = {
@@ -237,22 +268,36 @@ export default function NewSession({ log, nav }) {
             </View>
           )}
 
+          {objectives.map((o) => (
+            <View key={o.id} style={st.banner} accessibilityRole="alert">
+              <Text style={st.bannerTitle}>Objectif actif : {o.name}</Text>
+              <Text style={st.bannerTxt}>
+                {o.metrics.some((m) => m.unit !== SESSIONS_UNIT)
+                  ? `${o.metrics.filter((m) => m.unit !== SESSIONS_UNIT).map((m) => m.name).join(', ')} : obligatoire pour cette séance.`
+                  : 'Cette séance compte pour l’objectif.'}
+              </Text>
+            </View>
+          ))}
+
           <View style={st.metricsHead}>
             <Text style={st.caps}>MÉTRIQUES</Text>
-            <Text style={st.hint}>Aucun objectif actif : saisie libre</Text>
+            <Text style={st.hint}>{objectives.length ? 'Objectif actif : métriques obligatoires' : 'Aucun objectif actif : saisie libre'}</Text>
           </View>
           <View style={st.row}>
-            {fields.map((f, i) => (
+            {allFields.map((f, i) => (
               <Field
                 key={i}
                 style={f.full ? st.full : st.half}
                 label={
                   f.custom ? (
                     <TextInput style={st.labelInput} placeholder="Nom" placeholderTextColor="#A9ABA9" value={f.name} onChangeText={(name) => setF(i, { name })} />
+                  ) : isRequired(f) ? (
+                    `${f.name} · obligatoire`
                   ) : (
                     f.name
                   )
                 }
+                error={isRequired(f) && !!f.value && !(toNum(f.name, f.value) > 0)}
                 value={f.value}
                 onChangeText={(value) => setF(i, { value })}
                 placeholder="0"
@@ -268,10 +313,10 @@ export default function NewSession({ log, nav }) {
             ))}
           </View>
           <View style={st.chips}>
-            {act.name === 'Musculation' && !fields.some((f) => f.name === 'Séries') && (
+            {act?.name === 'Musculation' && !fields.some((f) => f.name === 'Séries') && (
               <Chip small label="+ Séries" onPress={() => add({ name: 'Séries', unit: 'séries' })} />
             )}
-            {act.name === 'Musculation' && !fields.some((f) => f.name === 'Calories') && (
+            {act?.name === 'Musculation' && !fields.some((f) => f.name === 'Calories') && (
               <Chip small label="+ Calories" onPress={() => add({ name: 'Calories', unit: 'kcal' })} />
             )}
             <Chip small label="+ Autre" onPress={() => add({ name: '', unit: '', custom: true })} />
@@ -318,6 +363,9 @@ const st = StyleSheet.create({
   half: { width: '48%', marginBottom: 16 },
   full: { width: '100%', marginBottom: 16 },
   error: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 20 },
+  banner: { borderLeftWidth: 3, borderLeftColor: C.ink, paddingLeft: 12, marginBottom: 16, gap: 2 },
+  bannerTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
+  bannerTxt: { fontSize: 13, color: '#4A4D4A' },
   errorTxt: { fontSize: 14, fontWeight: '700', color: C.ink },
   metricsHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   caps: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: C.mute },

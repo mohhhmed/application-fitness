@@ -140,7 +140,7 @@ function ObjectiveScreen() {
 
       {running && (
         <View style={styles.footer}>
-          {late && <Button label="Ajouter une séance" onPress={() => router.push('/new-session')} />}
+          {late && <Button label="Ajouter une séance" onPress={() => router.push({ pathname: '/new-session', params: { activity: o.activity_id } })} />}
           <View style={styles.actions}>
             <View style={styles.flex}>
               <Button outline label="Modifier" onPress={() => router.push({ pathname: '/objectif/nouveau', params: { id: o.id } })} />
