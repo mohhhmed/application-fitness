@@ -189,13 +189,12 @@ export default function Journal({ nav }) {
     <Screen>
       {/* En-tête */}
       <View style={st.top}>
+        <Text style={st.h1}>Journal</Text>
         <View style={st.topRight}>
-          <Pressable style={st.iconBtn} onPress={() => nav('back')} accessibilityRole="button" accessibilityLabel="Retour">
-            <Icon name="chevron-left" size={24} color={C.ink} />
+          <Pressable style={st.actBtn} onPress={() => nav('activities')}>
+            <Icon name="lightning-bolt" size={18} color={C.ink} />
+            <Text style={st.actBtnTxt}>Activités</Text>
           </Pressable>
-          <Text style={st.h1}>Journal</Text>
-        </View>
-        <View style={st.topRight}>
           <Pressable style={[st.iconBtn, searchMode && st.iconBtnOn]} onPress={toggleSearch}>
             <Icon name={searchMode ? 'close' : 'magnify'} size={22} color={C.ink} />
           </Pressable>
@@ -292,6 +291,8 @@ const st = StyleSheet.create({
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 24, paddingTop: 16, paddingBottom: 16 },
   h1: { fontSize: 32, fontWeight: '800', color: C.ink },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  actBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: C.line },
+  actBtnTxt: { fontSize: 14, fontWeight: '700', color: C.ink },
   iconBtn: { width: 40, height: 40, borderRadius: 12, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   iconBtnOn: { backgroundColor: C.ink, borderColor: C.ink },
   searchBar: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 24, marginBottom: 8, height: 44, borderRadius: 14, borderWidth: 1, borderColor: C.line, paddingHorizontal: 14, backgroundColor: C.bg },
