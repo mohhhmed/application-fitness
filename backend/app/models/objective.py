@@ -22,6 +22,7 @@ class Objective(Document):
     start_date: date
     end_date: date
     metrics: list[ObjectiveMetric] = []
+    abandoned: bool = False  # B23 : abandonné, il ne compte plus pour RG4 ni RG5
 
     @model_validator(mode="after")
     def end_after_start(self) -> "Objective":

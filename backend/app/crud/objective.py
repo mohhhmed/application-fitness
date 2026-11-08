@@ -1,8 +1,8 @@
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 
 from beanie import PydanticObjectId
 
-from app.models import Objective
+from app.models import ExerciseLog, Objective
 
 
 async def active_for(user_id: PydanticObjectId, activity_id: PydanticObjectId, day: date) -> list[Objective]:
@@ -12,6 +12,7 @@ async def active_for(user_id: PydanticObjectId, activity_id: PydanticObjectId, d
         Objective.activity_id == activity_id,
         Objective.start_date <= day,
         Objective.end_date >= day,
+        Objective.abandoned != True,  # noqa: E712
     ).to_list()
 
 
@@ -28,6 +29,7 @@ async def overlapping(
         Objective.activity_id == activity_id,
         Objective.start_date <= end,
         Objective.end_date >= start,
+        Objective.abandoned != True,  # noqa: E712
     ]
     if exclude_id is not None:
         filters.append(Objective.id != exclude_id)
@@ -45,3 +47,15 @@ async def get_own(objective_id: PydanticObjectId, user_id: PydanticObjectId) -> 
 async def save(objective: Objective) -> Objective:
     await objective.save()
     return objective
+
+
+async def logs_in_period(objective: Objective) -> list[ExerciseLog]:
+    """Séances de l'activité comprises dans la période de l'objectif, bornes incluses (RG6)."""
+    start = datetime.combine(objective.start_date, time.min, tzinfo=timezone.utc)
+    end = datetime.combine(objective.end_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+    return await ExerciseLog.find(
+        ExerciseLog.user_id == objective.user_id,
+        ExerciseLog.activity_id == objective.activity_id,
+        ExerciseLog.date >= start,
+        ExerciseLog.date < end,
+    ).sort(+ExerciseLog.date).to_list()
