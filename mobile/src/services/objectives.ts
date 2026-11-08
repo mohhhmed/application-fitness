@@ -1,0 +1,51 @@
+// Appels de l'API pour les objectifs (B17 à B23). Le client HTTP commun est dans services/api.ts.
+import { api } from './api';
+
+export type ObjectiveMetric = { name: string; target_value: number; unit: string };
+export type ObjectiveStatus = 'en_cours' | 'atteint' | 'echoue' | 'abandonne';
+
+export type Objective = {
+  id: string;
+  activity_id: string;
+  name: string;
+  description: string | null;
+  start_date: string;
+  end_date: string;
+  metrics: ObjectiveMetric[];
+  status: ObjectiveStatus;
+  progress: number; // en %
+  progress_by_metric: (ObjectiveMetric & { current_value: number })[];
+  sessions_count: number;
+  projected_date: string | null; // date prévue d'atteinte au rythme actuel
+  late: boolean; // au rythme actuel, la cible ne sera pas atteinte à temps
+  points: { date: string; value: number }[]; // valeur cumulée après chaque séance
+};
+
+export type ObjectiveInput = {
+  activity_id: string;
+  name?: string | null;
+  start_date: string;
+  end_date: string;
+  metrics: ObjectiveMetric[];
+};
+
+// Une cible dans cette unité compte les séances
+export const SESSIONS_UNIT = 'séances';
+
+export const getObjectives = () => api<Objective[]>('/objectives');
+export const getObjective = (id: string) => api<Objective>(`/objectives/${id}`);
+
+export const createObjective = (body: ObjectiveInput) =>
+  api<Objective>('/objectives', { method: 'POST', body: JSON.stringify(body) });
+
+export const updateObjective = (id: string, body: ObjectiveInput) =>
+  api<Objective>(`/objectives/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+
+export const abandonObjective = (id: string) =>
+  api<Objective>(`/objectives/${id}/abandon`, { method: 'POST' });
+
+// Objectifs actifs sur une activité à une date : leurs métriques sont obligatoires dans la séance (RG5)
+export const getActiveObjectives = (activityId: string, day: string) =>
+  api<Pick<Objective, 'id' | 'name' | 'start_date' | 'end_date' | 'metrics'>[]>(
+    `/objectives/active?activity_id=${activityId}&day=${day}`,
+  );
