@@ -4,7 +4,7 @@ import { statusBadge } from '../../lib/objectives';
 import type { Objective } from '../../services/objectives';
 import { C } from '../../ui';
 
-/** Badge d'état d'un objectif : En cours, En retard, Atteint, Échoué, Abandonné. */
+/** Badge d'état d'un objectif : En cours, En retard, Atteint, Pas atteint, Abandonné. */
 export function StatusBadge({ objective, onDark }: { objective: Objective; onDark?: boolean }) {
   const { label, tone } = statusBadge(objective);
   let style = onDark ? styles.outlineDark : styles.outline;

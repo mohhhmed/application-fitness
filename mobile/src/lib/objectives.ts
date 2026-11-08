@@ -65,7 +65,7 @@ export const addDays = (iso: string, days: number) => {
 // Badge d'état : libellé et style (clair, sombre ou néon)
 export function statusBadge(o: Objective): { label: string; tone: 'outline' | 'dark' | 'lime' } {
   if (o.status === 'atteint') return { label: 'Atteint', tone: 'lime' };
-  if (o.status === 'echoue') return { label: 'Échoué', tone: 'dark' };
+  if (o.status === 'echoue') return { label: 'Pas atteint', tone: 'dark' };
   if (o.status === 'abandonne') return { label: 'Abandonné', tone: 'outline' };
   return o.late && o.sessions_count > 0 ? { label: 'En retard', tone: 'dark' } : { label: 'En cours', tone: 'outline' };
 }
