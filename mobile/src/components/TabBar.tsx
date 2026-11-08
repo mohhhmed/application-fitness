@@ -9,15 +9,15 @@ import { colors } from '../lib/theme';
 type IconName = keyof typeof Icon.glyphMap;
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
-// Onglets dans l'ordre (l'Accueil est le journal des séances). Le « + » du milieu ouvre une nouvelle séance.
+// Onglets dans l'ordre. Le « + » du milieu ouvre une nouvelle séance.
 const TABS: Record<string, { label: string; icon: IconName }> = {
-  journal: { label: 'Accueil', icon: 'home-outline' },
-  activites: { label: 'Activités', icon: 'heart-pulse' },
+  accueil: { label: 'Accueil', icon: 'home-outline' },
+  journal: { label: 'Journal', icon: 'format-list-bulleted' },
   objectifs: { label: 'Objectifs', icon: 'bullseye-arrow' },
   compte: { label: 'Profil', icon: 'account-outline' },
 };
 
-/** Barre d'onglets commune : Accueil, Activités, +, Objectifs, Profil. */
+/** Barre d'onglets commune : Accueil, Journal, +, Objectifs, Profil. */
 export function TabBar({ state, navigateToTab }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
 

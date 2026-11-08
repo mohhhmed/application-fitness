@@ -242,7 +242,7 @@ export default function Activities({ nav }) {
 
   return (
     <Screen>
-      <TitleBar title="Activités" onCreate={openCreate} />
+      <TitleBar title="Activités" onBack={() => nav("back")} onCreate={openCreate} />
 
       <View style={st.tabContainer}>
         {TABS.map((item) => (
