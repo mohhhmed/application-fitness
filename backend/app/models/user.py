@@ -29,8 +29,8 @@ class User(Document):
     weight: float | None = None
     level: str | None = None
 
-    # Activités favorites choisies à l'inscription (B3), affichées sur l'accueil
-    favorite_activity_ids: list[PydanticObjectId] = []
+    # Activités du catalogue que l'utilisateur a cochées (« Mes activités »)
+    chosen_activity_ids: list[PydanticObjectId] = Field(default_factory=list)
 
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 

@@ -19,7 +19,7 @@ const ICONS: [RegExp, string][] = [
 const iconFor = (name: string): keyof typeof Icon.glyphMap =>
   (ICONS.find(([re]) => re.test(name))?.[1] ?? 'run') as keyof typeof Icon.glyphMap;
 
-/** Étape 3/3 : choix des activités favorites, affichées ensuite sur l'accueil. */
+/** Étape 3/3 : choix des activités, retrouvées ensuite dans « Mes activités ». */
 export default function OnboardingActivitiesScreen() {
   const { user, loading, saveProfile } = useAuth();
   const [activities, setActivities] = useState<SportActivity[]>([]);
@@ -65,7 +65,7 @@ export default function OnboardingActivitiesScreen() {
     setSaving(true);
     setError('');
     try {
-      await saveProfile({ favorite_activity_ids: selected });
+      await saveProfile({ chosen_activity_ids: selected });
       router.replace('/journal');
     } catch (cause) {
       setError(cause instanceof ApiError ? cause.message : 'Enregistrement impossible. Réessayez.');

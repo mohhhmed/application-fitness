@@ -127,13 +127,13 @@ def test_favorite_activities_can_be_set_listed_and_cleared(client: TestClient, a
         return await SportActivity(name="Course test fav", user_id=athlete.id).insert()
 
     activity = client.portal.call(create)
-    response = client.patch("/users/me", json={"favorite_activity_ids": [str(activity.id)]})
+    response = client.patch("/users/me", json={"chosen_activity_ids": [str(activity.id)]})
     assert response.status_code == 200
-    assert response.json()["favorite_activity_ids"] == [str(activity.id)]
-    assert client.get("/users/me").json()["favorite_activity_ids"] == [str(activity.id)]
-    response = client.patch("/users/me", json={"favorite_activity_ids": []})
+    assert response.json()["chosen_activity_ids"] == [str(activity.id)]
+    assert client.get("/users/me").json()["chosen_activity_ids"] == [str(activity.id)]
+    response = client.patch("/users/me", json={"chosen_activity_ids": []})
     assert response.status_code == 200
-    assert response.json()["favorite_activity_ids"] == []
+    assert response.json()["chosen_activity_ids"] == []
 
 
 def test_favorite_activity_must_exist_be_own_and_active(client: TestClient, athlete: User) -> None:
@@ -148,8 +148,8 @@ def test_favorite_activity_must_exist_be_own_and_active(client: TestClient, athl
     own_archived, foreign, other = client.portal.call(create)
     try:
         for activity_id in (own_archived.id, foreign.id, PydanticObjectId()):
-            assert client.patch("/users/me", json={"favorite_activity_ids": [str(activity_id)]}).status_code == 422
-        assert athlete.favorite_activity_ids == []
+            assert client.patch("/users/me", json={"chosen_activity_ids": [str(activity_id)]}).status_code == 422
+        assert athlete.chosen_activity_ids == []
     finally:
         client.portal.call(own_archived.delete)
         client.portal.call(foreign.delete)
