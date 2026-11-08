@@ -64,7 +64,7 @@ function ProfileEditor({ user, onboarding }: { user: User; onboarding: boolean }
           <View>
             <ScreenHeader
               step={onboarding ? { current: 2, total: 3 } : undefined}
-              onBack={() => { if (!saving) router.replace('/journal'); }}
+              onBack={() => { if (!saving) { if (router.canGoBack()) router.back(); else router.replace('/compte'); } }}
             />
             {onboarding && (
               <Pressable style={styles.skip} disabled={saving} onPress={() => router.replace('/activites')} accessibilityRole="button">

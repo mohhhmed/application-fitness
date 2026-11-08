@@ -54,6 +54,31 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
   return body as T;
 }
 
+/** Variante de api() pour les réponses texte (export CSV). */
+export async function apiText(path: string, options: RequestInit = {}, retry = true): Promise<string> {
+  const headers = new Headers(options.headers);
+  if (token) headers.set('Authorization', `Bearer ${token}`);
+
+  const response = await fetch(`${API_URL}${path}`, { ...options, headers });
+  if (response.status === 401 && token && retry && refresher) {
+    if (await refreshToken()) return apiText(path, options, false);
+  }
+  const body = await response.text();
+
+  if (!response.ok) {
+    let detail = 'Erreur inattendue';
+    try {
+      const parsed = JSON.parse(body);
+      const first = Array.isArray(parsed?.detail) ? parsed.detail[0]?.msg : parsed?.detail;
+      if (typeof first === 'string') detail = first.replace('Value error, ', '');
+    } catch {
+      /* réponse non JSON */
+    }
+    throw new ApiError(response.status, detail);
+  }
+  return body;
+}
+
 // --- Appels par ressource (ajouter les vôtres ici, ou dans un fichier par ressource) ---
 
 export type Health = { status: string; database: string };

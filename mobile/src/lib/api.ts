@@ -1,6 +1,6 @@
 /** Appels d'authentification. Le client HTTP commun est dans services/api.ts. */
 
-import { api } from '../services/api';
+import { api, apiText } from '../services/api';
 
 export { ApiError, API_URL } from '../services/api';
 
@@ -16,6 +16,7 @@ export type User = {
   first_name: string | null;
   role: 'sportif' | 'admin';
   is_active: boolean;
+  health_data_consent: boolean;
   birth_date: string | null;
   sex: string | null;
   height: number | null;
@@ -48,4 +49,18 @@ export const authApi = {
 
   // Utilise le jeton enregistré par setToken() (voir lib/auth.tsx)
   me: () => api<User>('/users/me'),
+};
+
+// Gestion du compte (B28) : mot de passe, export RGPD, archivage
+export const accountApi = {
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api<{ detail: string }>('/users/me/password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
+
+  exportData: (format: 'json' | 'csv') => apiText(`/users/me/export?format=${format}`),
+
+  deleteAccount: (password: string) =>
+    api<{ detail: string }>('/users/me', { method: 'DELETE', body: JSON.stringify({ password }) }),
 };

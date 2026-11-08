@@ -16,7 +16,7 @@ export default function ActivitiesPage() {
       else router.replace("/journal");
     } else if (name === "journal") router.replace("/journal");
     else if (name === "new") router.push("/new-session");
-    else if (name === "profile") router.push("/profil");
+    else if (name === "profile") router.push("/compte");
   };
 
   return <Activities nav={nav} />;
