@@ -78,7 +78,6 @@ class AdminUserDetail(AdminUserRow):
     sex: str | None
     height: float | None
     weight: float | None
-    level: str | None
     objectives_total: int
     objectives_in_progress: int
 

@@ -8,7 +8,7 @@ import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { TextField } from '../components/ui/TextField';
 import { ApiError, type User } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { LEVELS, SEXES, ageFromBirthDate, birthDateToISO, profileForm, profilePatch, validateProfile, type ProfileErrors, type ProfileForm } from '../lib/profile';
+import { SEXES, ageFromBirthDate, birthDateToISO, profileForm, profilePatch, validateProfile, type ProfileErrors, type ProfileForm } from '../lib/profile';
 import { colors, radius, spacing } from '../lib/theme';
 
 export default function ProfileScreen() {
@@ -28,7 +28,6 @@ function ProfileEditor({ user, onboarding }: { user: User; onboarding: boolean }
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sexPicker, setSexPicker] = useState(false);
-  const selectedLevel = LEVELS.find((level) => level.value === form.level);
   const sexLabel = SEXES.find((sex) => sex.value === form.sex)?.label ?? form.sex;
 
   const change = (field: keyof ProfileForm, value: string) => {
@@ -102,20 +101,6 @@ function ProfileEditor({ user, onboarding }: { user: User; onboarding: boolean }
               value={form.weight} onChangeText={(value) => change('weight', value)} error={errors.weight} editable={!saving} maxLength={7} />
           </View>
 
-          <View style={styles.heading}>
-            <Text style={styles.label}>Niveau</Text>
-            <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel="Niveau sportif">
-              {LEVELS.map((level) => (
-                <Pressable key={level.value} style={[styles.segment, form.level === level.value && styles.selectedSegment]}
-                  disabled={saving} onPress={() => change('level', form.level === level.value ? '' : level.value)}
-                  accessibilityRole="radio" accessibilityState={{ checked: form.level === level.value }} accessibilityLabel={level.label}>
-                  <Text style={[styles.segmentText, form.level === level.value && styles.selectedText]}>{level.label}</Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={styles.hint}>{selectedLevel?.hint ?? (form.level ? `Niveau actuel : ${form.level}` : 'Choisissez le niveau qui vous correspond.')}</Text>
-          </View>
-
           {error ? <Text style={styles.error} accessibilityRole="alert">{error}</Text> : null}
           {saved ? <Text style={styles.success} accessibilityLiveRegion="polite">Votre profil a bien été enregistré.</Text> : null}
 
@@ -159,12 +144,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing(4), borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.card },
   selectText: { fontSize: 15, color: colors.text, flexShrink: 1 },
   chevron: { fontSize: 25, color: colors.text },
-  segments: { flexDirection: 'row', backgroundColor: colors.border, padding: spacing(1), borderRadius: radius.sm },
-  segment: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: radius.sm, paddingHorizontal: spacing(1) },
   selectedSegment: { backgroundColor: colors.card },
-  segmentText: { fontSize: 12, color: colors.textMuted },
-  selectedText: { color: colors.text, fontWeight: '600' },
-  hint: { fontSize: 12, lineHeight: 18, color: colors.textMuted },
   skip: { position: 'absolute', top: 0, right: 0, minHeight: 44, paddingHorizontal: spacing(2), justifyContent: 'center' },
   skipText: { fontSize: 13, fontWeight: '600', color: colors.text },
   footer: { marginTop: 'auto', paddingTop: spacing(8), gap: spacing(3) },

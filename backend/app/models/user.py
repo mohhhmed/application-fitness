@@ -27,7 +27,6 @@ class User(Document):
     sex: str | None = None
     height: float | None = None
     weight: float | None = None
-    level: str | None = None
 
     # Activités du catalogue que l'utilisateur a cochées (« Mes activités »)
     chosen_activity_ids: list[PydanticObjectId] = Field(default_factory=list)

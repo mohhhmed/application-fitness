@@ -157,7 +157,6 @@ async def seed() -> None:
         sex="female",
         height=168,
         weight=61,
-        level="intermediate",
     ).insert()
 
     # Séances de démonstration.

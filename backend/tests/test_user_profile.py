@@ -35,7 +35,7 @@ def athlete(client: TestClient) -> Iterator[User]:
 
 def test_profile_can_be_completed_and_read(client: TestClient, athlete: User) -> None:
     profile = {"birth_date": "1997-05-14", "sex": "female", "height": 168.5,
-               "weight": 62.5, "level": "intermediate"}
+               "weight": 62.5}
     response = client.patch("/users/me", json=profile)
     assert response.status_code == 200
     for field, value in profile.items():
@@ -62,11 +62,11 @@ def test_partial_update_preserves_other_fields(client: TestClient, athlete: User
 
 
 def test_profile_fields_can_be_cleared(client: TestClient, athlete: User) -> None:
-    assert client.patch("/users/me", json={"height": 180, "level": "beginner"}).status_code == 200
-    response = client.patch("/users/me", json={"height": None, "level": None})
+    assert client.patch("/users/me", json={"height": 180, "sex": "female"}).status_code == 200
+    response = client.patch("/users/me", json={"height": None, "sex": None})
     assert response.status_code == 200
     assert response.json()["height"] is None
-    assert response.json()["level"] is None
+    assert response.json()["sex"] is None
     assert response.json()["email"] == athlete.email
 
 
@@ -75,7 +75,7 @@ def test_profile_fields_can_be_cleared(client: TestClient, athlete: User) -> Non
     {"weight": -1}, {"weight": 0}, {"weight": 701}, {"weight": 0.1},
     {"birth_date": (date.today() + timedelta(days=1)).isoformat()},
     {"birth_date": "1800-01-01"}, {"birth_date": "not-a-date"},
-    {"sex": " "}, {"level": " "}, {"level": "x" * 51},
+    {"sex": " "}, {"level": "debutant"},
     {"email": None}, {"role": "admin"}, {"is_active": False},
     {"id": str(PydanticObjectId())},
 ])
