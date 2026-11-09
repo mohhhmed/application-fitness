@@ -46,8 +46,8 @@ async def _check_overlap(user_id: PydanticObjectId, data: ObjectiveIn, activity:
 
 def _fields(data: ObjectiveIn, activity: SportActivity) -> dict:
     metrics = [ObjectiveMetric(**metric.model_dump()) for metric in data.metrics]
-    first = metrics[0]
-    name = (data.name or "").strip() or f"{activity.name} · {_number(first.target_value)} {first.unit}"
+    targets = " + ".join(f"{_number(m.target_value)} {m.unit}" for m in metrics)
+    name = (data.name or "").strip() or f"{activity.name} · {targets}"
     return {
         "activity_id": data.activity_id,
         "name": name,
@@ -109,6 +109,8 @@ async def with_progress(objective: Objective, today: date | None = None) -> Obje
         for target in objective.metrics
     ]
     ratios = [min(p.current_value / p.target_value, 1) for p in progress] or [0]
+    # Chaque métrique pèse autant : 2 métriques à 50 % chacune donnent 50 %
+    average = sum(ratios) / len(ratios)
     reached = min(ratios) >= 1
 
     if objective.abandoned:
@@ -138,7 +140,7 @@ async def with_progress(objective: Objective, today: date | None = None) -> Obje
     return ObjectiveOut(
         **objective.model_dump(exclude={"abandoned"}),
         status=status,
-        progress=math.floor(min(ratios) * 100),
+        progress=math.floor(average * 100 + 1e-9),
         progress_by_metric=progress,
         sessions_count=len(logs),
         projected_date=projected,

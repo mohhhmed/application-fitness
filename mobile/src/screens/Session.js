@@ -28,10 +28,12 @@ export default function Session({ log: initial, nav }) {
   }, [log]);
 
   const contribution = (o) => {
-    const target = o.metrics[0];
-    if (!target || target.unit === SESSIONS_UNIT) return '+1 séance sur la période en cours.';
-    const value = log.metrics.filter((m) => m.name === target.name && m.unit === target.unit).reduce((t, m) => t + m.value, 0);
-    return `+${num(value)} ${target.unit} sur la période en cours.`;
+    const parts = o.metrics.map((target) => {
+      if (target.unit === SESSIONS_UNIT) return '+1 séance';
+      const value = log.metrics.filter((m) => m.name === target.name && m.unit === target.unit).reduce((t, m) => t + m.value, 0);
+      return `+${num(value)} ${target.unit}`;
+    });
+    return `${parts.length ? parts.join(', ') : '+1 séance'} sur la période en cours.`;
   };
 
   const cards = [...log.metrics.map((m) => [m.name, ...show(m)]), ['Ressenti', RESSENTI[log.difficulty - 1], '']];

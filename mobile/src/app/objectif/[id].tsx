@@ -95,7 +95,15 @@ function ObjectiveScreen() {
             <Text style={styles.darkLabel}>AVANCEMENT</Text>
             <StatusBadge objective={o} onDark />
           </View>
-          {main && (
+          {o.progress_by_metric.length > 1 ? (
+            <View>
+              {o.progress_by_metric.map((m) => (
+                <Text key={`${m.name}-${m.unit}`} style={styles.darkValue}>
+                  {m.name} : {num(m.current_value)} / {num(m.target_value)} {m.unit}
+                </Text>
+              ))}
+            </View>
+          ) : main && (
             <Text style={styles.big}>
               {num(main.current)} <Text style={styles.bigUnit}>/ {num(main.target)} {main.unit}</Text>
             </Text>
