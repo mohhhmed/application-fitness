@@ -56,7 +56,7 @@ class MetricProgress(BaseModel):
 
 
 class ProgressPoint(BaseModel):
-    """Valeur cumulée de la première métrique après une séance, pour la courbe de tendance."""
+    """Après une séance : valeur cumulée (une métrique) ou avancement en % (plusieurs), pour la courbe."""
 
     date: date
     value: float

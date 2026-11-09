@@ -27,7 +27,8 @@ function Segment({ from, to, dashed }: { from: Dot; to: Dot; dashed?: boolean })
 /** Tendance d'un objectif : réel cumulé (aire), projection en pointillés jusqu'à la cible, ligne de cible. */
 export function TrendChart({ objective: o }: { objective: Objective }) {
   const [width, setWidth] = useState(0);
-  const target = o.metrics[0]?.target_value ?? 1;
+  // Plusieurs métriques : la courbe montre l'avancement global en %, la cible est 100 %
+  const target = o.metrics.length > 1 ? 100 : o.metrics[0]?.target_value ?? 1;
   const projectedEnd = o.status === 'en_cours' && o.projected_date && o.projected_date > o.end_date ? o.projected_date : o.end_date;
   const t0 = Date.parse(o.start_date);
   const span = Math.max(Date.parse(projectedEnd) - t0, 1);
