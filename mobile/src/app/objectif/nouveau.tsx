@@ -17,6 +17,7 @@ import {
 import { Button, C, Chip, Field, Header, Screen } from '../../ui';
 
 type Target = { name: string; unit: string };
+type Chosen = Target & { value: string };
 const SESSIONS: Target = { name: 'Nombre de séances', unit: SESSIONS_UNIT };
 
 /** Nouvel objectif ou modification (route "/objectif/nouveau?id=..."). B17, B18, B19, RG3, RG4. Maquette 3, écran 2. */
@@ -33,8 +34,7 @@ function ObjectiveFormScreen() {
   const [activities, setActivities] = useState<SportActivity[] | null>(null);
   const [targets, setTargets] = useState<Target[]>([SESSIONS]);
   const [activityId, setActivityId] = useState(activityParam ?? '');
-  const [target, setTarget] = useState<Target | null>(null);
-  const [value, setValue] = useState('');
+  const [chosen, setChosen] = useState<Chosen[]>([]);
   const [start, setStart] = useState(isoToFr(todayISO()));
   const [end, setEnd] = useState(isoToFr(addDays(todayISO(), 30)));
   const [loadError, setLoadError] = useState('');
@@ -50,21 +50,21 @@ function ObjectiveFormScreen() {
         const list = [...metrics.filter((m) => m.kind !== 'pace').map((m) => ({ name: m.name, unit: m.unit })), SESSIONS];
         setTargets(list);
         if (existing) {
-          const metric = existing.metrics[0];
           setActivityId(existing.activity_id);
-          setTarget(list.find((t) => t.name === metric.name && t.unit === metric.unit) ?? { name: metric.name, unit: metric.unit });
-          setValue(String(metric.target_value).replace('.', ','));
+          setChosen(existing.metrics.map((m) => ({ name: m.name, unit: m.unit, value: String(m.target_value).replace('.', ',') })));
           setStart(isoToFr(existing.start_date));
           setEnd(isoToFr(existing.end_date));
         } else {
-          setTarget(list.find((t) => t.name === 'Distance') ?? list[0] ?? SESSIONS);
+          const first = list.find((t) => t.name === 'Distance') ?? list[0] ?? SESSIONS;
+          setChosen([{ ...first, value: '' }]);
           if (!activityParam && acts[0]) setActivityId(acts[0].id);
         }
       })
       .catch((e) => setLoadError(e instanceof Error ? e.message : 'Chargement impossible.'));
   }, [id, activityParam]);
 
-  const number = Number(value.replace(',', '.'));
+  const toNumber = (v: string) => Number(v.replace(',', '.'));
+  const same = (a: Target, b: Target) => a.name === b.name && a.unit === b.unit;
   const startISO = frToISO(start);
   const endISO = frToISO(end);
   const datesError = !startISO || !endISO
@@ -72,7 +72,7 @@ function ObjectiveFormScreen() {
     : endISO <= startISO
       ? 'La date de fin doit être postérieure à la date de début.'
       : '';
-  const valid = !!activityId && !!target && number > 0 && !datesError;
+  const valid = !!activityId && chosen.length > 0 && chosen.length <= 5 && chosen.every((c) => toNumber(c.value) > 0) && !datesError;
 
   const change = (setter: (v: string) => void) => (v: string) => {
     setter(v);
@@ -80,12 +80,23 @@ function ObjectiveFormScreen() {
     setConflict('');
   };
 
+  // Plusieurs métriques possibles : chacune compte pour une part égale de l'avancement
+  const toggle = (t: Target) => {
+    setChosen((list) => (list.some((c) => same(c, t)) ? list.filter((c) => !same(c, t)) : [...list, { ...t, value: '' }]));
+    setError('');
+  };
+  const setValueOf = (t: Target) => (v: string) => {
+    setChosen((list) => list.map((c) => (same(c, t) ? { ...c, value: v } : c)));
+    setError('');
+    setConflict('');
+  };
+
   const submit = async () => {
-    if (!valid || !target || !startISO || !endISO) return;
+    if (!valid || !startISO || !endISO) return;
     setSaving(true);
     setError('');
     setConflict('');
-    const metrics: ObjectiveMetric[] = [{ ...target, target_value: number }];
+    const metrics: ObjectiveMetric[] = chosen.map(({ name, unit, value }) => ({ name, unit, target_value: toNumber(value) }));
     const body = { activity_id: activityId, start_date: startISO, end_date: endISO, metrics };
     try {
       const saved = id ? await updateObjective(id, body) : await createObjective(body);
@@ -120,16 +131,24 @@ function ObjectiveFormScreen() {
               </View>
             )}
 
-            <Text style={styles.label}>Métrique visée</Text>
+            <Text style={styles.label}>Métriques visées</Text>
             <View style={styles.chips}>
               {targets.map((t) => (
-                <Chip key={`${t.name}-${t.unit}`} label={t.name} on={t.name === target?.name && t.unit === target?.unit}
-                  onPress={() => { setTarget(t); setError(''); }} />
+                <Chip key={`${t.name}-${t.unit}`} label={t.name} on={chosen.some((c) => same(c, t))}
+                  onPress={() => toggle(t)} />
               ))}
             </View>
+            {chosen.length > 1 && (
+              <Text style={styles.hint}>
+                Chaque métrique compte pour {Math.round(100 / chosen.length)} % de l’avancement et devient obligatoire dans les séances de la période.
+              </Text>
+            )}
 
-            <Field label="Valeur cible" value={value} onChangeText={change(setValue)} keyboardType="decimal-pad"
-              placeholder="ex. 100" suffix={target?.unit} maxLength={8} accessibilityLabel="Valeur cible" />
+            {chosen.map((c) => (
+              <Field key={`${c.name}-${c.unit}`} label={chosen.length > 1 ? `Cible · ${c.name}` : 'Valeur cible'}
+                value={c.value} onChangeText={setValueOf(c)} keyboardType="decimal-pad" placeholder="ex. 100"
+                suffix={c.unit} maxLength={8} accessibilityLabel={`Valeur cible ${c.name}`} />
+            ))}
 
             <View style={styles.row}>
               <Field style={styles.flex} label="Début" value={start} onChangeText={change(setStart)}

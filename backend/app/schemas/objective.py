@@ -56,7 +56,7 @@ class MetricProgress(BaseModel):
 
 
 class ProgressPoint(BaseModel):
-    """Valeur cumulée de la première métrique après une séance, pour la courbe de tendance."""
+    """Après une séance : valeur cumulée (une métrique) ou avancement en % (plusieurs), pour la courbe."""
 
     date: date
     value: float
@@ -73,7 +73,7 @@ class ObjectiveOut(BaseModel):
     end_date: date
     metrics: list[ObjectiveMetric]
     status: ObjectiveStatus
-    progress: int  # en %, celui de la métrique la moins avancée
+    progress: int  # en %, moyenne des métriques (chacune pèse autant)
     progress_by_metric: list[MetricProgress]
     sessions_count: int
     projected_date: date | None = None  # date prévue d'atteinte au rythme actuel (B27)

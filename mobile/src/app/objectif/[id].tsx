@@ -70,7 +70,10 @@ function ObjectiveScreen() {
   const gap = o.projected_date ? daysBetween(o.projected_date, o.end_date) : null;
   // Ce qu'il faut faire chaque semaine pour finir à temps
   const daysLeft = Math.max(daysBetween(todayISO(), o.end_date) + 1, 1);
-  const perWeek = main ? ((main.target - main.current) / daysLeft) * 7 : 0;
+  const perWeek = o.progress_by_metric
+    .filter((m) => m.current_value < m.target_value)
+    .map((m) => `${num(((m.target_value - m.current_value) / daysLeft) * 7)} ${m.unit}`)
+    .join(' et ');
 
   return (
     <Screen>
@@ -81,11 +84,11 @@ function ObjectiveScreen() {
           <Text style={styles.sub}>{[activity, periodText(o)].filter(Boolean).join(' · ')}</Text>
         </View>
 
-        {late && main && (
+        {late && !!perWeek && (
           <View style={styles.alert} accessibilityRole="alert">
             <Text style={styles.alertTitle}>À ce rythme, l’objectif ne sera pas atteint à temps</Text>
             <Text style={styles.alertText}>
-              Il faut environ {num(perWeek)} {main.unit} par semaine d’ici le {longDate(o.end_date)}.
+              Il faut environ {perWeek} par semaine d’ici le {longDate(o.end_date)}.
             </Text>
           </View>
         )}
@@ -95,7 +98,15 @@ function ObjectiveScreen() {
             <Text style={styles.darkLabel}>AVANCEMENT</Text>
             <StatusBadge objective={o} onDark />
           </View>
-          {main && (
+          {o.progress_by_metric.length > 1 ? (
+            <View>
+              {o.progress_by_metric.map((m) => (
+                <Text key={`${m.name}-${m.unit}`} style={styles.darkValue}>
+                  {m.name} : {num(m.current_value)} / {num(m.target_value)} {m.unit}
+                </Text>
+              ))}
+            </View>
+          ) : main && (
             <Text style={styles.big}>
               {num(main.current)} <Text style={styles.bigUnit}>/ {num(main.target)} {main.unit}</Text>
             </Text>
@@ -122,7 +133,7 @@ function ObjectiveScreen() {
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardTitle}>Tendance</Text>
-            {main && <Text style={styles.sub}>{main.unit} cumulés</Text>}
+            {o.metrics.length > 1 ? <Text style={styles.sub}>% d’avancement</Text> : main && <Text style={styles.sub}>{main.unit} cumulés</Text>}
           </View>
           {o.points.length === 0 ? (
             <Text style={styles.empty}>La courbe apparaîtra après votre première séance.</Text>

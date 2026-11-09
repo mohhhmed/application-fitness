@@ -70,6 +70,10 @@ export function statusBadge(o: Objective): { label: string; tone: 'outline' | 'd
   return o.late && o.sessions_count > 0 ? { label: 'En retard', tone: 'dark' } : { label: 'En cours', tone: 'outline' };
 }
 
+// Avancement de chaque métrique : « 25 / 50 km · 25 / 50 kcal »
+export const metricsText = (o: Objective) =>
+  o.progress_by_metric.map((m) => `${num(m.current_value)} / ${num(m.target_value)} ${m.unit}`).join(' · ');
+
 // Avancement de la métrique principale : « 62 / 100 km »
 export function mainProgress(o: Objective) {
   const metric = o.progress_by_metric[0];

@@ -46,8 +46,8 @@ async def _check_overlap(user_id: PydanticObjectId, data: ObjectiveIn, activity:
 
 def _fields(data: ObjectiveIn, activity: SportActivity) -> dict:
     metrics = [ObjectiveMetric(**metric.model_dump()) for metric in data.metrics]
-    first = metrics[0]
-    name = (data.name or "").strip() or f"{activity.name} · {_number(first.target_value)} {first.unit}"
+    targets = " + ".join(f"{_number(m.target_value)} {m.unit}" for m in metrics)
+    name = (data.name or "").strip() or f"{activity.name} · {targets}"
     return {
         "activity_id": data.activity_id,
         "name": name,
@@ -109,6 +109,8 @@ async def with_progress(objective: Objective, today: date | None = None) -> Obje
         for target in objective.metrics
     ]
     ratios = [min(p.current_value / p.target_value, 1) for p in progress] or [0]
+    # Chaque métrique pèse autant : 2 métriques à 50 % chacune donnent 50 %
+    average = sum(ratios) / len(ratios)
     reached = min(ratios) >= 1
 
     if objective.abandoned:
@@ -122,23 +124,35 @@ async def with_progress(objective: Objective, today: date | None = None) -> Obje
 
     projected, late = None, False
     if status == "en_cours" and today >= objective.start_date:
-        # La métrique la moins avancée décide : rythme moyen par jour depuis le début
-        worst = progress[ratios.index(min(ratios))]
-        rate = worst.current_value / ((today - objective.start_date).days + 1)
-        if rate > 0:
-            projected = today + timedelta(days=math.ceil((worst.target_value - worst.current_value) / rate))
+        # Rythme moyen par jour depuis le début ; l'objectif est atteint quand la dernière cible l'est
+        days = (today - objective.start_date).days + 1
+        dates = []
+        for p in progress:
+            if p.current_value >= p.target_value:
+                continue
+            rate = p.current_value / days
+            if rate <= 0:
+                dates = None
+                break
+            dates.append(today + timedelta(days=math.ceil((p.target_value - p.current_value) / rate)))
+        if dates:
+            projected = max(dates)
         late = projected is None or projected > objective.end_date
 
-    points, total = [], 0.0
-    if objective.metrics:
-        for log in logs:
-            total += _log_value(log, objective.metrics[0])
-            points.append(ProgressPoint(date=log.date.date(), value=round(total, 2)))
+    # Courbe : valeur cumulée pour une seule métrique, avancement global en % pour plusieurs
+    points, totals = [], [0.0] * len(objective.metrics)
+    for log in logs:
+        totals = [t + _log_value(log, target) for t, target in zip(totals, objective.metrics)]
+        if len(totals) == 1:
+            value = totals[0]
+        else:
+            value = sum(min(t / m.target_value, 1) for t, m in zip(totals, objective.metrics)) / len(totals) * 100
+        points.append(ProgressPoint(date=log.date.date(), value=round(value, 2)))
 
     return ObjectiveOut(
         **objective.model_dump(exclude={"abandoned"}),
         status=status,
-        progress=math.floor(min(ratios) * 100),
+        progress=math.floor(average * 100 + 1e-9),
         progress_by_metric=progress,
         sessions_count=len(logs),
         projected_date=projected,

@@ -159,6 +159,41 @@ def test_sessions_count_target(client: TestClient, me) -> None:
     assert client.get(f"/objectives/{created['id']}").json()["progress"] == 50
 
 
+def test_progress_is_the_average_of_metrics(client: TestClient, me) -> None:  # RG5, RG6
+    course = catalogue(client, "Course à pied")
+    body = objective(course, "2026-05-01", "2026-05-31")
+    body["metrics"].append({"name": "Calories", "target_value": 50, "unit": "kcal"})
+    body["metrics"][0]["target_value"] = 50
+    created = client.post("/objectives", json=body).json()
+    assert created["name"] == "Course à pied · 50 km + 50 kcal"
+
+    session = {"date": "2026-05-10T08:00:00Z", "difficulty": 2, "activity_id": course,
+               "metrics": [{"name": "Distance", "value": 25, "unit": "km"}]}
+    assert client.post("/exercise-logs", json=session).status_code == 422  # les calories sont obligatoires
+
+    session["metrics"].append({"name": "Calories", "value": 25, "unit": "kcal"})
+    assert client.post("/exercise-logs", json=session).status_code == 201
+    result = client.get(f"/objectives/{created['id']}").json()
+    assert result["progress"] == 50  # 50 % de chaque côté
+    assert [p["value"] for p in result["points"]] == [50]  # courbe en % avec plusieurs métriques
+
+
+def test_projection_waits_for_every_metric(client: TestClient, me) -> None:  # B27
+    course = catalogue(client, "Course à pied")
+    today = date.today()
+    body = objective(course, str(today - timedelta(days=9)), str(today + timedelta(days=20)), target=100)
+    body["metrics"].append({"name": "Calories", "target_value": 1000, "unit": "kcal"})
+    created = client.post("/objectives", json=body).json()
+    session = {"date": f"{today - timedelta(days=5)}T08:00:00Z", "difficulty": 2, "activity_id": course,
+               "metrics": [{"name": "Distance", "value": 50, "unit": "km"},
+                           {"name": "Calories", "value": 100, "unit": "kcal"}]}
+    assert client.post("/exercise-logs", json=session).status_code == 201
+    result = client.get(f"/objectives/{created['id']}").json()
+    # Distance : 5 km par jour, finie dans 10 jours ; calories : 10 kcal par jour, finies dans 90 jours
+    assert result["projected_date"] == str(today + timedelta(days=90))
+    assert result["late"] is True
+
+
 def test_update_objective_keeps_rules(client: TestClient, me) -> None:  # B23
     course = catalogue(client, "Course à pied")
     march = client.post("/objectives", json=objective(course, "2026-03-01", "2026-03-31")).json()

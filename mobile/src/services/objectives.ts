@@ -18,7 +18,7 @@ export type Objective = {
   sessions_count: number;
   projected_date: string | null; // date prévue d'atteinte au rythme actuel
   late: boolean; // au rythme actuel, la cible ne sera pas atteinte à temps
-  points: { date: string; value: number }[]; // valeur cumulée après chaque séance
+  points: { date: string; value: number }[]; // valeur cumulée après chaque séance (en % si plusieurs métriques)
 };
 
 export type ObjectiveInput = {

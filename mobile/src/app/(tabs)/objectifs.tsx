@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProgressBar, StatusBadge } from '../../components/objectives/ObjectiveParts';
-import { mainProgress, num, periodText, shortDate } from '../../lib/objectives';
+import { metricsText, periodText, shortDate } from '../../lib/objectives';
 import { getActivities } from '../../services/activities';
 import { getObjectives, type Objective } from '../../services/objectives';
 import { C, ICON, IconBox } from '../../ui';
@@ -113,7 +113,6 @@ function hintOf(o: Objective) {
 }
 
 function ObjectiveCard({ objective: o, activity }: { objective: Objective; activity?: string }) {
-  const main = mainProgress(o);
   return (
     <Pressable style={[styles.card, styles.cardPad]} onPress={() => router.push(`/objectif/${o.id}`)}
       accessibilityRole="button" accessibilityLabel={`${o.name}, ${o.progress} %`}>
@@ -131,9 +130,9 @@ function ObjectiveCard({ objective: o, activity }: { objective: Objective; activ
         </View>
         <Text style={styles.percent}>{o.progress} %</Text>
       </View>
-      {main && (
+      {o.progress_by_metric.length > 0 && (
         <Text style={styles.sub}>
-          {num(main.current)} / {num(main.target)} {main.unit} · {hintOf(o)}
+          {metricsText(o)} · {hintOf(o)}
         </Text>
       )}
     </Pressable>
