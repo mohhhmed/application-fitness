@@ -6,7 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 
-from app.api import health, metrics, objectives, sport_activity, stats
+from app.api import (
+    activity_frequencies,
+    health,
+    metrics,
+    objectives,
+    sport_activity,
+    stats,
+)
 from app.api.exercise_logs import activities_router, router as exercise_logs_router
 from app.config import settings
 from app.database import init_db
@@ -83,6 +90,7 @@ async def unexpected_error(
 # Routes système et activités
 app.include_router(health.router)
 app.include_router(sport_activity.router)
+app.include_router(activity_frequencies.router)
 app.include_router(metrics.router)
 app.include_router(objectives.router)  # GET /objectives/active (bandeau RG5)
 app.include_router(stats.router)  # GET /stats/metric (graphique et statistiques)
