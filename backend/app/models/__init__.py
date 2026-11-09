@@ -6,7 +6,6 @@ from app.models.password_reset_token import PasswordResetToken
 from app.models.refresh_token import RefreshToken
 from app.models.sport_activity import SportActivity
 from app.models.user import User
-from app.models.activity_frequency import ActivityFrequency
 
 # Liste lue par app/database.py : ajouter ici tout nouveau modèle (nouvelle collection).
 ALL_MODELS = [
@@ -14,7 +13,6 @@ ALL_MODELS = [
     SportActivity,
     ExerciseLog,
     Objective,
-    ActivityFrequency,
     RefreshToken,
     PasswordResetToken,
     Metric,
@@ -35,6 +33,5 @@ __all__ = [
     "RefreshToken",
     "SportActivity",
     "TrackedMetrics",
-    "ActivityFrequency",
     "User",
 ]
