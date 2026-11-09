@@ -67,7 +67,14 @@ export function statusBadge(o: Objective): { label: string; tone: 'outline' | 'd
   if (o.status === 'atteint') return { label: 'Atteint', tone: 'lime' };
   if (o.status === 'echoue') return { label: 'Pas atteint', tone: 'dark' };
   if (o.status === 'abandonne') return { label: 'Abandonné', tone: 'outline' };
-  return o.late && o.sessions_count > 0 ? { label: 'En retard', tone: 'dark' } : { label: 'En cours', tone: 'outline' };
+  if (o.sessions_count === 0) return { label: 'En cours', tone: 'outline' };
+
+  // Le badge En retard / En avance se base sur l'écart avec la cible du jour
+  const isLate = o.day_targets && o.day_targets.length > 0
+    ? o.day_targets.some((t) => t.gap < 0)
+    : o.late;
+
+  return isLate ? { label: 'En retard', tone: 'dark' } : { label: 'En avance', tone: 'lime' };
 }
 
 // Avancement de chaque métrique : « 25 / 50 km · 25 / 50 kcal »
