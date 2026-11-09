@@ -38,7 +38,13 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
   headers.set('Content-Type', 'application/json');
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const response = await fetch(`${API_URL}${path}`, { ...options, headers });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...options, headers });
+  } catch {
+    // Réseau coupé ou serveur injoignable : message clair plutôt qu'un crash
+    throw new ApiError(0, 'Connexion au serveur impossible. Vérifiez votre connexion et réessayez.');
+  }
   if (response.status === 401 && token && retry && refresher) {
     // Jeton expiré : on le renouvelle une fois, puis on rejoue la requête
     if (await refreshToken()) return api<T>(path, options, false);
@@ -59,7 +65,12 @@ export async function apiText(path: string, options: RequestInit = {}, retry = t
   const headers = new Headers(options.headers);
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const response = await fetch(`${API_URL}${path}`, { ...options, headers });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...options, headers });
+  } catch {
+    throw new ApiError(0, 'Connexion au serveur impossible. Vérifiez votre connexion et réessayez.');
+  }
   if (response.status === 401 && token && retry && refresher) {
     if (await refreshToken()) return apiText(path, options, false);
   }

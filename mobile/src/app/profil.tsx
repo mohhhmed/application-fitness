@@ -6,7 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../components/ui/Button';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { TextField } from '../components/ui/TextField';
-import { ApiError, type User } from '../lib/api';
+import { type User } from '../lib/api';
+import { errorMessage } from '../lib/errors';
 import { useAuth } from '../lib/auth';
 import { SEXES, ageFromBirthDate, birthDateToISO, profileForm, profilePatch, validateProfile, type ProfileErrors, type ProfileForm } from '../lib/profile';
 import { colors, radius, spacing } from '../lib/theme';
@@ -50,7 +51,7 @@ function ProfileEditor({ user, onboarding }: { user: User; onboarding: boolean }
       if (onboarding) router.replace('/onboarding-activites');
       else setSaved(true);
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Enregistrement impossible. Vérifiez votre connexion et réessayez.');
+      setError(errorMessage(cause, 'Enregistrement impossible. Vérifiez votre connexion et réessayez.'));
     } finally {
       setSaving(false);
     }
