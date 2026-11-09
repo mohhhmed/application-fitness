@@ -21,14 +21,22 @@ import {
   archiveActivity,
   chooseActivity,
   getChosenActivityIds,
+  getActivityFrequencies,
+  saveActivityFrequency,
+  deleteActivityFrequency,
 } from "../services/activities";
 
-const TABS = ["Mes activités", "Archivées"];
+const TABS = ["Mes activités", "Catalogue", "Archivées"];
 
 const TitleBar = ({ title, onBack, onCreate }) => (
   <View style={st.titleBar}>
     {onBack && (
-      <Pressable style={st.backBtn} onPress={onBack} accessibilityRole="button" accessibilityLabel="Retour">
+      <Pressable
+        style={st.backBtn}
+        onPress={onBack}
+        accessibilityRole="button"
+        accessibilityLabel="Retour"
+      >
         <Icon name="chevron-left" size={24} color={C.ink} />
       </Pressable>
     )}
@@ -55,6 +63,8 @@ export default function Activities({ nav }) {
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState(null);
   const [name, setName] = useState("");
+  const [targetPerWeek, setTargetPerWeek] = useState("3");
+  const [frequencies, setFrequencies] = useState({});
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -68,6 +78,25 @@ export default function Activities({ nav }) {
       const list = await getActivities();
       setActivities(list.filter((a) => !a.is_archived));
       setAdopted(await getChosenActivityIds());
+
+      try {
+        const frequencyList = await getActivityFrequencies();
+
+        setFrequencies(
+          Object.fromEntries(
+            frequencyList.map((item) => [
+              item.activity_id,
+              item.target_per_week,
+            ]),
+          ),
+        );
+      } catch (frequencyError) {
+        console.error(
+          "Erreur lors du chargement des fréquences:",
+          frequencyError,
+        );
+        setFrequencies({});
+      }
 
       try {
         const old = await getArchivedActivities();
@@ -102,12 +131,15 @@ export default function Activities({ nav }) {
   );
 
   const catalogue = activities.filter((a) => a.user_id === null);
+
   const mine = activities.filter(
     (a) => a.user_id !== null || adopted.includes(a.id),
   );
+
   const suggestions = catalogue.filter((a) => !adopted.includes(a.id));
 
-  const visibleActivities = tab === "Mes activités" ? mine : archived;
+  const visibleActivities =
+    tab === "Mes activités" ? mine : tab === "Catalogue" ? catalogue : archived;
 
   const adopt = async (activity) => {
     setAdopted((current) => [...current, activity.id]);
@@ -115,7 +147,10 @@ export default function Activities({ nav }) {
       await chooseActivity(activity.id);
     } catch (e) {
       setAdopted((current) => current.filter((id) => id !== activity.id));
-      Alert.alert("Erreur", e.message || "Impossible d’ajouter cette activité.");
+      Alert.alert(
+        "Erreur",
+        e.message || "Impossible d’ajouter cette activité.",
+      );
     }
   };
 
@@ -124,6 +159,7 @@ export default function Activities({ nav }) {
     setName("");
     setFormError("");
     setModalVisible(true);
+    setTargetPerWeek("3");
   };
 
   const openRename = (activity) => {
@@ -131,6 +167,7 @@ export default function Activities({ nav }) {
     setName(activity.name);
     setFormError("");
     setModalVisible(true);
+    setTargetPerWeek(String(frequencies[activity.id] ?? 3));
   };
 
   const closeModal = () => {
@@ -139,13 +176,20 @@ export default function Activities({ nav }) {
     setEditing(null);
     setName("");
     setFormError("");
+    setTargetPerWeek("3");
   };
 
   const saveActivity = async () => {
     const cleanName = name.trim();
+    const target = Number(targetPerWeek);
 
     if (!cleanName) {
       setFormError("Le nom de l’activité est obligatoire.");
+      return;
+    }
+
+    if (!Number.isInteger(target) || target < 1) {
+      setFormError("La fréquence doit être un nombre entier supérieur à 0.");
       return;
     }
 
@@ -153,21 +197,29 @@ export default function Activities({ nav }) {
     setFormError("");
 
     try {
+      let activityId;
+
       if (editing) {
         await renameActivity(editing.id, cleanName);
+        activityId = editing.id;
       } else {
-        await createActivity(cleanName);
+        const createdActivity = await createActivity(cleanName);
+        activityId = createdActivity.id;
       }
+
+      await saveActivityFrequency(activityId, target);
 
       setModalVisible(false);
       setEditing(null);
       setName("");
+      setTargetPerWeek("3");
+
       await load(false);
     } catch (e) {
       if (e.status === 409) {
         setFormError("Une activité avec ce nom existe déjà.");
       } else if (e.status === 422) {
-        setFormError("Le nom saisi est invalide.");
+        setFormError("Le nom ou la fréquence saisi est invalide.");
       } else {
         setFormError(e.message || "Une erreur est survenue.");
       }
@@ -201,48 +253,75 @@ export default function Activities({ nav }) {
     );
   };
 
-  const renderActivity = (activity, personalActivity) => (
-    <Pressable
-      key={activity.id}
-      style={st.activityCard}
-      onPress={() => tab !== "Archivées" && nav("stats", activity)}
-    >
-      <IconBox name={ICON[activity.name]} size={48} />
+  const renderActivity = (activity, personalActivity) => {
+    const isAdopted = adopted.includes(activity.id);
 
-      <View style={st.activityInfo}>
-        <Text style={st.activityName}>{activity.name}</Text>
-        {personalActivity && <Text style={st.personalLabel}>Perso</Text>}
-      </View>
+    return (
+      <Pressable
+        key={activity.id}
+        style={st.activityCard}
+        onPress={() => tab !== "Archivées" && nav("stats", activity)}
+      >
+        <IconBox name={ICON[activity.name]} size={48} />
 
-      {personalActivity && tab === "Mes activités" && (
-        <View style={st.actions}>
-          <Pressable
-            onPress={() => openRename(activity)}
-            hitSlop={10}
-            accessibilityLabel={`Renommer ${activity.name}`}
-          >
-            <Icon name="pencil-outline" size={21} color={C.ink} />
-          </Pressable>
-
-          <Pressable
-            onPress={() => confirmArchive(activity)}
-            hitSlop={10}
-            accessibilityLabel={`Archiver ${activity.name}`}
-          >
-            <Icon name="archive-outline" size={21} color={C.ink} />
-          </Pressable>
+        <View style={st.activityInfo}>
+          <Text style={st.activityName}>{activity.name}</Text>
+          {personalActivity && <Text style={st.personalLabel}>Perso</Text>}
         </View>
-      )}
 
-      {tab !== "Archivées" && (
-        <Icon name="chevron-right" size={22} color={C.mute} />
-      )}
-    </Pressable>
-  );
+        {personalActivity && tab === "Mes activités" && (
+          <View style={st.actions}>
+            <Pressable
+              onPress={() => openRename(activity)}
+              hitSlop={10}
+              accessibilityLabel={`Renommer ${activity.name}`}
+            >
+              <Icon name="pencil-outline" size={21} color={C.ink} />
+            </Pressable>
+
+            <Pressable
+              onPress={() => confirmArchive(activity)}
+              hitSlop={10}
+              accessibilityLabel={`Archiver ${activity.name}`}
+            >
+              <Icon name="archive-outline" size={21} color={C.ink} />
+            </Pressable>
+          </View>
+        )}
+
+        {tab === "Catalogue" && (
+          <Pressable
+            onPress={() => !isAdopted && adopt(activity)}
+            disabled={isAdopted}
+            hitSlop={10}
+            accessibilityLabel={
+              isAdopted
+                ? `${activity.name} déjà ajoutée`
+                : `Ajouter ${activity.name} à mes activités`
+            }
+          >
+            <Icon
+              name={isAdopted ? "check-circle" : "plus-circle-outline"}
+              size={24}
+              color={C.ink}
+            />
+          </Pressable>
+        )}
+
+        {tab !== "Archivées" && (
+          <Icon name="chevron-right" size={22} color={C.mute} />
+        )}
+      </Pressable>
+    );
+  };
 
   return (
     <Screen>
-      <TitleBar title="Activités" onBack={() => nav("back")} onCreate={openCreate} />
+      <TitleBar
+        title="Activités"
+        onBack={() => nav("back")}
+        onCreate={openCreate}
+      />
 
       <View style={st.tabContainer}>
         {TABS.map((item) => (
@@ -318,18 +397,13 @@ export default function Activities({ nav }) {
                     hitSlop={10}
                     accessibilityLabel={`Ajouter ${activity.name} à mes activités`}
                   >
-                    <Icon
-                      name="check-circle-outline"
-                      size={24}
-                      color={C.ink}
-                    />
+                    <Icon name="check-circle-outline" size={24} color={C.ink} />
                   </Pressable>
                 </View>
               ))}
             </View>
           )}
       </ScrollView>
-
 
       <Modal
         visible={modalVisible}
@@ -360,6 +434,34 @@ export default function Activities({ nav }) {
               autoFocus
               error={!!formError}
             />
+
+            <View style={st.frequencyContainer}>
+              <Text style={st.frequencyLabel}>Fréquence cible par semaine</Text>
+
+              <View style={st.frequencyOptions}>
+                {[1, 2, 3, 4, 5, 6, 7].map((value) => (
+                  <Pressable
+                    key={value}
+                    onPress={() => setTargetPerWeek(String(value))}
+                    style={[
+                      st.frequencyOption,
+                      Number(targetPerWeek) === value &&
+                        st.frequencyOptionActive,
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        st.frequencyOptionText,
+                        Number(targetPerWeek) === value &&
+                          st.frequencyOptionTextActive,
+                      ]}
+                    >
+                      {value}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
 
             {!!formError && <Text style={st.formError}>{formError}</Text>}
 
@@ -580,5 +682,46 @@ const st = StyleSheet.create({
   },
   modalButton: {
     flex: 1,
+  },
+  frequencyContainer: {
+    gap: 10,
+  },
+
+  frequencyLabel: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: C.ink,
+  },
+
+  frequencyOptions: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    gap: 6,
+  },
+
+  frequencyOption: {
+    flex: 1,
+    height: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: C.line,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFFFFF",
+  },
+
+  frequencyOptionActive: {
+    backgroundColor: C.ink,
+    borderColor: C.ink,
+  },
+
+  frequencyOptionText: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: C.ink,
+  },
+
+  frequencyOptionTextActive: {
+    color: "#FFFFFF",
   },
 });
