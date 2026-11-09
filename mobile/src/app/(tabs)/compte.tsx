@@ -10,7 +10,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../../components/ui/Button';
 import { Notice } from '../../components/ui/Notice';
 import { TextField } from '../../components/ui/TextField';
-import { accountApi, ApiError, type User } from '../../lib/api';
+import { accountApi, type User } from '../../lib/api';
+import { errorMessage } from '../../lib/errors';
 import { useAuth } from '../../lib/auth';
 import { ageFromBirthDate } from '../../lib/profile';
 import { colors, radius, spacing } from '../../lib/theme';
@@ -78,7 +79,7 @@ function AccountHub({ user }: { user: User }) {
         setMessage(`Export ${format.toUpperCase()} enregistré sur l'appareil.`);
       }
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Export impossible. Vérifiez votre connexion et réessayez.");
+      setError(errorMessage(cause, "Export impossible. Vérifiez votre connexion et réessayez."));
     } finally {
       setExporting(false);
     }
@@ -197,7 +198,7 @@ function PasswordModal({ visible, onClose }: { visible: boolean; onClose: () => 
       await signOut();
       router.replace('/login');
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Modification impossible. Réessayez.');
+      setError(errorMessage(cause, 'Modification impossible. Réessayez.'));
       setSaving(false);
     }
   };
@@ -238,7 +239,7 @@ function DeleteModal({ visible, onClose }: { visible: boolean; onClose: () => vo
       await signOut();
       router.replace('/');
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Suppression impossible. Réessayez.');
+      setError(errorMessage(cause, 'Suppression impossible. Réessayez.'));
       setSaving(false);
     }
   };

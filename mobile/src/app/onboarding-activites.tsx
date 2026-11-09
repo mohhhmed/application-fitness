@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from '../components/ui/Button';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { TextField } from '../components/ui/TextField';
-import { ApiError } from '../lib/api';
+import { errorMessage } from '../lib/errors';
 import { useAuth } from '../lib/auth';
 import { colors, radius, spacing } from '../lib/theme';
 import { createActivity, getActivities, type SportActivity } from '../services/activities';
@@ -53,7 +53,7 @@ export default function OnboardingActivitiesScreen() {
       setNewName('');
       setError('');
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Création impossible.');
+      setError(errorMessage(cause, 'Création impossible.'));
     }
   };
 
@@ -68,7 +68,7 @@ export default function OnboardingActivitiesScreen() {
       await saveProfile({ chosen_activity_ids: selected });
       router.replace('/accueil');
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : 'Enregistrement impossible. Réessayez.');
+      setError(errorMessage(cause, 'Enregistrement impossible. Réessayez.'));
     } finally {
       setSaving(false);
     }
