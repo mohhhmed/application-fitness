@@ -10,7 +10,12 @@ async def _validate_activity(
     user: User,
     activity_id: PydanticObjectId,
 ) -> None:
-    """Vérifie que l'activité existe, est active et appartient à l'utilisateur ou au catalogue choisi."""
+    """Vérifie que l'activité existe, est active et figure parmi les favoris."""
+    if activity_id not in user.chosen_activity_ids:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Cette activité ne figure pas parmi vos activités favorites.",
+        )
 
     activity = await SportActivity.get(activity_id)
 
@@ -24,17 +29,6 @@ async def _validate_activity(
             detail="Activité introuvable.",
         )
 
-    # Les activités du catalogue doivent être choisies par l'utilisateur.
-    # Les activités personnelles lui appartiennent déjà.
-    if (
-        activity.user_id is None
-        and activity_id not in user.chosen_activity_ids
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cette activité ne figure pas parmi vos activités favorites.",
-        )
-
 
 async def list_for_user(user_id: PydanticObjectId) -> list[ActivityFrequency]:
     """Liste les fréquences hebdomadaires de l'utilisateur."""
@@ -45,7 +39,7 @@ async def set_frequency(
     user: User,
     data: ActivityFrequencyIn,
 ) -> ActivityFrequency:
-    """Crée ou met à jour la fréquence hebdomadaire d'une activité autorisée."""
+    """Crée ou met à jour la fréquence hebdomadaire d'une activité favorite."""
     await _validate_activity(user, data.activity_id)
 
     frequency = await crud.get_for_activity(user.id, data.activity_id)

@@ -1,3 +1,4 @@
+
 """Fréquence hebdomadaire cible des activités favorites."""
 
 from collections.abc import Iterator
@@ -21,10 +22,7 @@ def client() -> Iterator[TestClient]:
 
 @pytest.fixture
 def me(client: TestClient) -> Iterator[User]:
-    user = User(
-        email=f"{PydanticObjectId()}@example.com",
-        hashed_password="x",
-    )
+    user = User(email=f"{PydanticObjectId()}@example.com", hashed_password="x")
     client.portal.call(user.insert)
     app.dependency_overrides[get_current_user] = lambda: user
 
@@ -37,13 +35,6 @@ def me(client: TestClient) -> Iterator[User]:
 
         for frequency in frequencies:
             await frequency.delete()
-
-        personal_activities = await SportActivity.find(
-            SportActivity.user_id == user.id
-        ).to_list()
-
-        for activity in personal_activities:
-            await activity.delete()
 
         await user.delete()
 
@@ -88,31 +79,6 @@ def test_create_frequency(client: TestClient, me: User) -> None:
     assert response.status_code == 200
     assert response.json()["activity_id"] == activity_id
     assert response.json()["target_per_week"] == 3
-
-def test_personal_activity_can_have_frequency(
-    client: TestClient, me: User
-) -> None:
-    async def create_activity() -> SportActivity:
-        activity = SportActivity(
-            name="Escalade personnelle",
-            user_id=me.id,
-        )
-        await activity.insert()
-        return activity
-
-    activity = client.portal.call(create_activity)
-
-    response = client.put(
-        "/activity-frequencies",
-        json={
-            "activity_id": str(activity.id),
-            "target_per_week": 4,
-        },
-    )
-
-    assert response.status_code == 200
-    assert response.json()["activity_id"] == str(activity.id)
-    assert response.json()["target_per_week"] == 4
 
 
 def test_update_existing_frequency(client: TestClient, me: User) -> None:
