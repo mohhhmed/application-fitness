@@ -40,3 +40,29 @@ export const getChosenActivityIds = () => api<string[]>("/activities/chosen");
 // Coche une activité du catalogue
 export const chooseActivity = (id: string) =>
   api<SportActivity>(`/activities/${id}/choose`, { method: "POST" });
+
+export type ActivityFrequency = {
+  id: string;
+  activity_id: string;
+  target_per_week: number;
+};
+
+// Récupérer les fréquences cibles de l'utilisateur
+export const getActivityFrequencies = () =>
+  api<ActivityFrequency[]>("/activity-frequencies");
+
+// Créer ou modifier une fréquence cible
+export const saveActivityFrequency = (
+  activity_id: string,
+  target_per_week: number,
+) =>
+  api<ActivityFrequency>("/activity-frequencies", {
+    method: "PUT",
+    body: JSON.stringify({ activity_id, target_per_week }),
+  });
+
+// Supprimer une fréquence cible
+export const deleteActivityFrequency = (activity_id: string) =>
+  api<void>(`/activity-frequencies/${activity_id}`, {
+    method: "DELETE",
+  });
