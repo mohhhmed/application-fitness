@@ -12,7 +12,6 @@ from pymongo.errors import DuplicateKeyError
 
 from app.core.deps import get_current_user
 from app.core.security import hash_password, verify_password
-from app.crud import activity_frequency as frequency_crud
 from app.models.exercise_log import ExerciseLog
 from app.models.metric import Metric, TrackedMetrics
 from app.models.objective import Objective
@@ -53,29 +52,16 @@ async def update_me(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Un compte existe déjà avec cet email",
             )
-
-    removed_activity_ids = []
-
     if body.chosen_activity_ids is not None:
-        removed_activity_ids = list(
-            set(user.chosen_activity_ids) - set(body.chosen_activity_ids)
-        )
-
         for activity_id in set(body.chosen_activity_ids):
             activity = await SportActivity.get(activity_id)
-            if (
-                activity is None
-                or activity.user_id not in (None, user.id)
-                or activity.is_archived
-            ):
+            if activity is None or activity.user_id not in (None, user.id) or activity.is_archived:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                     detail="Une activité choisie n'existe pas ou n'est pas disponible",
                 )
-
     for field, value in body.model_dump(exclude_unset=True).items():
         setattr(user, field, value)
-
     try:
         await user.save()
     except DuplicateKeyError:
@@ -83,13 +69,6 @@ async def update_me(
             status_code=status.HTTP_409_CONFLICT,
             detail="Un compte existe déjà avec cet email",
         ) from None
-
-    if removed_activity_ids:
-        await frequency_crud.delete_for_activities(
-            user.id,
-            removed_activity_ids,
-        )
-
     return user
 
 
