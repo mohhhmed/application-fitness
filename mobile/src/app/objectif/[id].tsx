@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ProgressBar, StatusBadge } from '../../components/objectives/ObjectiveParts';
+import { OnceCharts } from '../../components/objectives/OnceChart';
 import { TrendChart } from '../../components/objectives/TrendChart';
 import { useAuth } from '../../lib/auth';
 import { daysBetween, longDate, mainProgress, num, periodText, todayISO } from '../../lib/objectives';
@@ -66,6 +67,7 @@ function ObjectiveScreen() {
   const o = objective;
   const main = mainProgress(o);
   const running = o.status === 'en_cours';
+  const once = o.type === 'une_fois';
   const late = running && o.late && o.sessions_count > 0;
   const gap = o.projected_date ? daysBetween(o.projected_date, o.end_date) : null;
   // Ce qu'il faut faire chaque semaine pour finir à temps
@@ -98,7 +100,25 @@ function ObjectiveScreen() {
             <Text style={styles.darkLabel}>AVANCEMENT</Text>
             <StatusBadge objective={o} onDark />
           </View>
-          {o.progress_by_metric.length > 1 ? (
+          {once ? (
+            <View style={styles.onceList}>
+              {o.progress_by_metric.map((m) => (
+                <View key={`${m.name}-${m.unit}`}>
+                  <Text style={styles.darkLabel2}>
+                    {m.name} · cible {m.direction === 'max' ? '≤' : '≥'} {num(m.target_value)} {m.unit}
+                  </Text>
+                  <Text style={styles.darkValue}>
+                    {m.missing === null ? 'Aucune séance' : `Meilleur ${num(m.current_value)} ${m.unit}`}
+                  </Text>
+                  {m.missing !== null && (
+                    <Text style={[styles.darkLabel2, m.reached && styles.lime]}>
+                      {m.reached ? 'Cible réussie' : `Il manque ${num(m.missing)} ${m.unit}`}
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          ) : o.progress_by_metric.length > 1 ? (
             <View>
               {o.progress_by_metric.map((m) => (
                 <Text key={`${m.name}-${m.unit}`} style={styles.darkValue}>
@@ -112,7 +132,11 @@ function ObjectiveScreen() {
             </Text>
           )}
           <ProgressBar value={o.progress} onDark />
-          {running ? (
+          {running && once ? (
+            <Text style={styles.darkLabel2}>
+              {o.metrics.length > 1 ? 'Toutes les cibles dans la même séance' : 'La meilleure séance de la période'}
+            </Text>
+          ) : running ? (
             <View style={styles.rowBetween}>
               <View>
                 <Text style={styles.darkLabel2}>Atteinte prévue</Text>
@@ -130,6 +154,9 @@ function ObjectiveScreen() {
           )}
         </View>
 
+        {once ? (
+          <OnceCharts objective={o} />
+        ) : (
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardTitle}>Tendance</Text>
@@ -141,6 +168,7 @@ function ObjectiveScreen() {
             <TrendChart objective={o} />
           )}
         </View>
+        )}
         <Text style={styles.sub}>
           {o.sessions_count === 0
             ? 'Aucune séance dans la période pour l’instant.'
@@ -179,6 +207,7 @@ const styles = StyleSheet.create({
   alertTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
   alertText: { fontSize: 13, color: '#4A4D4A' },
   dark: { backgroundColor: C.ink, borderRadius: 22, padding: 18, gap: 12 },
+  onceList: { gap: 12 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   right: { alignItems: 'flex-end' },
   darkLabel: { fontSize: 11, letterSpacing: 1.2, fontWeight: '700', color: '#B9BCC0' },

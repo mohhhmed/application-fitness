@@ -4,7 +4,7 @@ from typing import Literal
 from beanie import PydanticObjectId
 from pydantic import BaseModel, Field, model_validator
 
-from app.models.objective import ObjectiveMetric
+from app.models.objective import Direction, ObjectiveMetric, ObjectiveType
 
 
 class ObjectiveMetricIn(BaseModel):
@@ -13,6 +13,7 @@ class ObjectiveMetricIn(BaseModel):
     name: str = Field(min_length=1, max_length=50)
     target_value: float = Field(gt=0, allow_inf_nan=False)
     unit: str = Field(min_length=1, max_length=20)
+    direction: Direction = "min"  # ignoré pour un objectif cumulé
 
 
 class ObjectiveIn(BaseModel):
@@ -23,6 +24,7 @@ class ObjectiveIn(BaseModel):
     description: str | None = Field(default=None, max_length=500)
     start_date: date
     end_date: date
+    type: ObjectiveType = "cumule"
     metrics: list[ObjectiveMetricIn] = Field(min_length=1, max_length=5)
 
     @model_validator(mode="after")
@@ -52,7 +54,10 @@ class MetricProgress(BaseModel):
     name: str
     unit: str
     target_value: float
-    current_value: float
+    current_value: float  # cumulé : le total ; en une fois : la valeur de la meilleure séance
+    direction: Direction = "min"
+    reached: bool = False
+    missing: float | None = None  # ce qu'il manque pour la cible (0 si atteinte) ; vide sans séance
 
 
 class ProgressPoint(BaseModel):
@@ -60,6 +65,15 @@ class ProgressPoint(BaseModel):
 
     date: date
     value: float
+
+
+class SessionResult(BaseModel):
+    """Une séance d'un objectif en une fois : valeur de chaque cible (dans l'ordre des métriques)."""
+
+    date: date
+    values: list[float | None]
+    hits: list[bool]  # la cible de cette métrique est réussie dans cette séance
+    reached: bool  # toutes les cibles sont réussies dans cette séance
 
 
 class ObjectiveOut(BaseModel):
@@ -71,6 +85,7 @@ class ObjectiveOut(BaseModel):
     description: str | None = None
     start_date: date
     end_date: date
+    type: ObjectiveType = "cumule"
     metrics: list[ObjectiveMetric]
     status: ObjectiveStatus
     progress: int  # en %, moyenne des métriques (chacune pèse autant)
@@ -79,3 +94,4 @@ class ObjectiveOut(BaseModel):
     projected_date: date | None = None  # date prévue d'atteinte au rythme actuel (B27)
     late: bool = False  # au rythme actuel, la cible ne sera pas atteinte à temps (B28)
     points: list[ProgressPoint] = []
+    sessions: list[SessionResult] = []  # en une fois : une entrée par séance de la période, pour le graphique

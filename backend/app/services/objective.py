@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from app.crud import exercise_log as log_crud
 from app.crud import objective as crud
 from app.models import ExerciseLog, Objective, ObjectiveMetric, SportActivity
-from app.schemas.objective import MetricProgress, ObjectiveIn, ObjectiveOut, ProgressPoint
+from app.schemas.objective import MetricProgress, ObjectiveIn, ObjectiveOut, ProgressPoint, SessionResult
 
 # Une cible dans cette unité compte les séances au lieu d'additionner une métrique
 SESSIONS_UNIT = "séances"
@@ -44,9 +44,19 @@ async def _check_overlap(user_id: PydanticObjectId, data: ObjectiveIn, activity:
         )
 
 
+def _target_text(metric: ObjectiveMetric, once: bool) -> str:
+    """« 100 km » ; pour une cible maximum en une fois, « ≤ 15 s »."""
+    prefix = "≤ " if once and metric.direction == "max" else ""
+    return f"{prefix}{_number(metric.target_value)} {metric.unit}"
+
+
 def _fields(data: ObjectiveIn, activity: SportActivity) -> dict:
-    metrics = [ObjectiveMetric(**metric.model_dump()) for metric in data.metrics]
-    targets = " + ".join(f"{_number(m.target_value)} {m.unit}" for m in metrics)
+    once = data.type == "une_fois"
+    if once and any(metric.unit == SESSIONS_UNIT for metric in data.metrics):
+        raise HTTPException(status_code=422, detail="Le nombre de séances ne peut pas être visé en une seule séance.")
+    # Le sens (minimum ou maximum) n'existe que pour une cible en une fois : un cumul est toujours un minimum
+    metrics = [ObjectiveMetric(**{**m.model_dump(), "direction": m.direction if once else "min"}) for m in data.metrics]
+    targets = " + ".join(_target_text(m, once) for m in metrics)
     name = (data.name or "").strip() or f"{activity.name} · {targets}"
     return {
         "activity_id": data.activity_id,
@@ -54,6 +64,7 @@ def _fields(data: ObjectiveIn, activity: SportActivity) -> dict:
         "description": data.description,
         "start_date": data.start_date,
         "end_date": data.end_date,
+        "type": data.type,
         "metrics": metrics,
     }
 
@@ -104,6 +115,8 @@ async def with_progress(objective: Objective, today: date | None = None) -> Obje
     """Avancement sur les séances de la période (RG6), état (RG7) et projection au rythme actuel (B27, B28)."""
     today = today or date.today()
     logs = await crud.logs_in_period(objective)
+    if objective.type == "une_fois":
+        return _once_progress(objective, logs, today)
     progress = [
         MetricProgress(**target.model_dump(), current_value=sum(_log_value(log, target) for log in logs))
         for target in objective.metrics
@@ -158,4 +171,70 @@ async def with_progress(objective: Objective, today: date | None = None) -> Obje
         projected_date=projected,
         late=late,
         points=points,
+    )
+
+
+def _session_value(log: ExerciseLog, target: ObjectiveMetric) -> float | None:
+    """Valeur d'une cible dans une séance ; vide si la séance ne l'a pas saisie."""
+    values = [m.value for m in log.metrics if m.name == target.name and m.unit == target.unit]
+    return sum(values) if values else None
+
+
+def _hit(value: float | None, target: ObjectiveMetric) -> bool:
+    if value is None:
+        return False
+    return value >= target.target_value if target.direction == "min" else value <= target.target_value
+
+
+def _ratio(value: float | None, target: ObjectiveMetric) -> float:
+    """Part de la cible atteinte dans cette séance, de 0 à 1 (une durée plus courte vaut mieux)."""
+    if not value:
+        return 0
+    ratio = value / target.target_value if target.direction == "min" else target.target_value / value
+    return min(ratio, 1)
+
+
+def _once_progress(objective: Objective, logs: list[ExerciseLog], today: date) -> ObjectiveOut:
+    """Objectif en une fois : atteint dès qu'une séance réussit toutes les cibles ; l'avancement est la meilleure séance."""
+    results = []
+    for log in logs:
+        values = [_session_value(log, target) for target in objective.metrics]
+        hits = [_hit(value, target) for value, target in zip(values, objective.metrics)]
+        score = sum(_ratio(value, target) for value, target in zip(values, objective.metrics)) / len(values)
+        results.append((score, SessionResult(date=log.date.date(), values=values, hits=hits, reached=all(hits))))
+
+    # La meilleure séance : la plus proche de toutes les cibles (la plus ancienne si égalité)
+    best = max(results, key=lambda result: result[0], default=None)
+    progress = []
+    for i, target in enumerate(objective.metrics):
+        value = best[1].values[i] if best else None
+        gap = None if value is None else max(
+            target.target_value - value if target.direction == "min" else value - target.target_value, 0
+        )
+        progress.append(
+            MetricProgress(
+                **target.model_dump(),
+                current_value=value or 0,
+                reached=bool(best and best[1].hits[i]),
+                missing=round(gap, 4) if gap is not None else None,
+            )
+        )
+
+    reached = any(result.reached for _, result in results)
+    if objective.abandoned:
+        status = "abandonne"
+    elif reached:
+        status = "atteint"
+    elif today > objective.end_date:
+        status = "echoue"
+    else:
+        status = "en_cours"
+
+    return ObjectiveOut(
+        **objective.model_dump(exclude={"abandoned"}),
+        status=status,
+        progress=100 if reached else math.floor((best[0] if best else 0) * 100 + 1e-9),
+        progress_by_metric=progress,
+        sessions_count=len(logs),
+        sessions=[result for _, result in results],
     )
