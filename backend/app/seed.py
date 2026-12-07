@@ -143,7 +143,7 @@ async def seed() -> None:
                 "Impossible de récupérer le compte de démonstration."
             )
 
-        # L'utilisateur existe déjà : ne pas recréer ses séances.
+        # L'utilisateur existe déjà : ne pas recréer ses séances (base neuve : docker compose down -v).
         return
 
     # Créer le compte de démonstration s'il n'existe pas.
@@ -162,9 +162,12 @@ async def seed() -> None:
     # Séances de démonstration.
     run = activities["Course à pied"]
     gym = activities["Musculation"]
+    velo = activities["Vélo"]
 
     now = datetime.now(timezone.utc)
 
+    # Les objectifs commencent il y a 8 jours : on est au jour 9 sur 30 (voir plus bas).
+    # Course : 18 km faits pour une cible du jour de 30 km (100 x 9 / 30), en retard.
     await ExerciseLog.insert_many(
         [
             ExerciseLog(
@@ -173,16 +176,8 @@ async def seed() -> None:
                 date=now - timedelta(days=1),
                 difficulty=1,
                 metrics=[
-                    RecordedMetric(
-                        name="Distance",
-                        value=8.2,
-                        unit="km",
-                    ),
-                    RecordedMetric(
-                        name="Durée",
-                        value=42,
-                        unit="min",
-                    ),
+                    RecordedMetric(name="Distance", value=5.2, unit="km"),
+                    RecordedMetric(name="Durée", value=28, unit="min"),
                 ],
             ),
             ExerciseLog(
@@ -192,54 +187,113 @@ async def seed() -> None:
                 difficulty=3,
                 note="Sortie longue sur les quais, vent de face au retour.",
                 metrics=[
-                    RecordedMetric(
-                        name="Distance",
-                        value=10.5,
-                        unit="km",
-                    ),
-                    RecordedMetric(
-                        name="Durée",
-                        value=55,
-                        unit="min",
-                    ),
+                    RecordedMetric(name="Distance", value=7.5, unit="km"),
+                    RecordedMetric(name="Durée", value=42, unit="min"),
+                ],
+            ),
+            ExerciseLog(
+                user_id=lea.id,
+                activity_id=run.id,
+                date=now - timedelta(days=6),
+                difficulty=2,
+                note="Reprise après repos.",
+                metrics=[
+                    RecordedMetric(name="Distance", value=5.3, unit="km"),
+                    RecordedMetric(name="Durée", value=30, unit="min"),
+                ],
+            ),
+            # Musculation : 5 séances faites pour une cible du jour de 3,6 (12 x 9 / 30), en avance.
+            ExerciseLog(
+                user_id=lea.id,
+                activity_id=gym.id,
+                date=now - timedelta(days=1),
+                difficulty=2,
+                metrics=[
+                    RecordedMetric(name="Charge", value=65, unit="kg"),
+                    RecordedMetric(name="Répétitions", value=48, unit="reps"),
                 ],
             ),
             ExerciseLog(
                 user_id=lea.id,
                 activity_id=gym.id,
-                date=now - timedelta(days=3),
+                date=now - timedelta(days=2),
+                difficulty=3,
+                note="Circuit complet jambes.",
+                metrics=[
+                    RecordedMetric(name="Charge", value=70, unit="kg"),
+                    RecordedMetric(name="Répétitions", value=40, unit="reps"),
+                ],
+            ),
+            ExerciseLog(
+                user_id=lea.id,
+                activity_id=gym.id,
+                date=now - timedelta(days=4),
                 difficulty=2,
                 metrics=[
-                    RecordedMetric(
-                        name="Charge",
-                        value=60,
-                        unit="kg",
-                    ),
-                    RecordedMetric(
-                        name="Répétitions",
-                        value=40,
-                        unit="reps",
-                    ),
+                    RecordedMetric(name="Charge", value=60, unit="kg"),
+                    RecordedMetric(name="Répétitions", value=50, unit="reps"),
+                ],
+            ),
+            ExerciseLog(
+                user_id=lea.id,
+                activity_id=gym.id,
+                date=now - timedelta(days=6),
+                difficulty=1,
+                note="Séance légère, récupération active.",
+                metrics=[
+                    RecordedMetric(name="Charge", value=50, unit="kg"),
+                    RecordedMetric(name="Répétitions", value=60, unit="reps"),
+                ],
+            ),
+            ExerciseLog(
+                user_id=lea.id,
+                activity_id=gym.id,
+                date=now - timedelta(days=8),
+                difficulty=2,
+                metrics=[
+                    RecordedMetric(name="Charge", value=62, unit="kg"),
+                    RecordedMetric(name="Répétitions", value=44, unit="reps"),
                 ],
             ),
         ]
     )
 
-    # Objectif de démonstration.
-    first_day = now.date().replace(day=1)
+    # Objectifs de démonstration, sur 30 jours à partir d'il y a 8 jours (jour 9 sur 30 aujourd'hui).
+    start = now.date() - timedelta(days=8)
 
+    # Course : en retard sur la cible du jour
     await Objective(
         user_id=lea.id,
         activity_id=run.id,
-        name="100 km ce mois-ci",
-        start_date=first_day,
-        end_date=first_day + timedelta(days=30),
+        name="100 km en 30 jours",
+        start_date=start,
+        end_date=start + timedelta(days=29),
         metrics=[
-            ObjectiveMetric(
-                name="Distance",
-                target_value=100,
-                unit="km",
-            )
+            ObjectiveMetric(name="Distance", target_value=100, unit="km"),
+        ],
+    ).insert()
+
+    # Musculation : en avance sur la cible du jour
+    await Objective(
+        user_id=lea.id,
+        activity_id=gym.id,
+        name="12 séances de musculation en 30 jours",
+        start_date=start,
+        end_date=start + timedelta(days=29),
+        metrics=[
+            ObjectiveMetric(name="Nombre de séances", target_value=12, unit="séances"),
+        ],
+    ).insert()
+
+    # Vélo sur 20 jours, sans séance : message neutre avec le rythme par semaine
+    await Objective(
+        user_id=lea.id,
+        activity_id=velo.id,
+        name="200 km de vélo en 20 jours",
+        start_date=start,
+        end_date=start + timedelta(days=19),
+        metrics=[
+            ObjectiveMetric(name="Distance", target_value=200, unit="km"),
         ],
     ).insert()
 
@@ -255,6 +309,11 @@ async def seed() -> None:
                 user_id=lea.id,
                 activity_id=gym.id,
                 metric_ids=[metrics["Charge"].id, metrics["Répétitions"].id],
+            ),
+            TrackedMetrics(
+                user_id=lea.id,
+                activity_id=velo.id,
+                metric_ids=[metrics["Distance"].id, metrics["Durée"].id],
             ),
         ]
     )

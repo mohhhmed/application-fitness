@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from app.crud import exercise_log as log_crud
 from app.crud import objective as crud
 from app.models import ExerciseLog, Objective, ObjectiveMetric, SportActivity
-from app.schemas.objective import MetricProgress, ObjectiveIn, ObjectiveOut, ProgressPoint, SessionResult
+from app.schemas.objective import DayTarget, MetricProgress, ObjectiveIn, ObjectiveOut, ProgressPoint, SessionResult
 
 # Une cible dans cette unité compte les séances au lieu d'additionner une métrique
 SESSIONS_UNIT = "séances"
@@ -162,6 +162,16 @@ async def with_progress(objective: Objective, today: date | None = None) -> Obje
             value = sum(min(t / m.target_value, 1) for t, m in zip(totals, objective.metrics)) / len(totals) * 100
         points.append(ProgressPoint(date=log.date.date(), value=round(value, 2)))
 
+    # Cible du jour : cible x jours écoulés / nombre de jours de l'objectif, et écart avec le réel (B27, B28)
+    total_days = max((objective.end_date - objective.start_date).days + 1, 1)
+    elapsed_days = min(max((today - objective.start_date).days + 1, 0), total_days)
+    day_targets = []
+    for p in progress:
+        expected = p.target_value * elapsed_days / total_days
+        day_targets.append(
+            DayTarget(name=p.name, unit=p.unit, day_target=round(expected, 2), gap=round(p.current_value - expected, 2))
+        )
+
     return ObjectiveOut(
         **objective.model_dump(exclude={"abandoned"}),
         status=status,
@@ -171,6 +181,7 @@ async def with_progress(objective: Objective, today: date | None = None) -> Obje
         projected_date=projected,
         late=late,
         points=points,
+        day_targets=day_targets,
     )
 
 

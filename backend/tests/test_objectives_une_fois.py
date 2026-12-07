@@ -153,6 +153,21 @@ def test_without_session_there_is_nothing_to_show(client: TestClient, me, course
     assert (data["status"], data["progress"], data["sessions"]) == ("en_cours", 0, [])
 
 
+def test_cumulative_objective_gives_the_day_target_and_the_gap(client: TestClient, me, course) -> None:
+    # 21 jours, du jour -10 au jour +10 : aujourd'hui est le 11e, la cible du jour vaut 5 x 11 / 21
+    objective = create(client, course, [DISTANCE_5], kind="cumule").json()
+    add_session(client, me, course, 2, Distance=3)
+    target = client.get(f"/objectives/{objective['id']}").json()["day_targets"][0]
+    assert target["day_target"] == 2.62
+    assert target["gap"] == 0.38  # 3 km faits : en avance
+
+
+def test_once_objective_has_no_day_target(client: TestClient, me, course) -> None:
+    objective = create(client, course, [DISTANCE_5]).json()
+    add_session(client, me, course, 2, Distance=3)
+    assert client.get(f"/objectives/{objective['id']}").json()["day_targets"] == []
+
+
 def test_sessions_cannot_be_the_target_of_a_once_objective(client: TestClient, me, course) -> None:
     response = create(client, course, [{"name": "Nombre de séances", "target_value": 3, "unit": "séances"}])
     assert response.status_code == 422

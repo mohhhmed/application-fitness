@@ -9,6 +9,14 @@ export type Direction = 'min' | 'max';
 export type ObjectiveMetric = { name: string; target_value: number; unit: string; direction?: Direction };
 export type ObjectiveStatus = 'en_cours' | 'atteint' | 'echoue' | 'abandonne';
 
+/** Cible linéaire du jour et écart avec la valeur réelle (courbe cible, B27). */
+export type DayTarget = {
+  name: string;
+  unit: string;
+  day_target: number;  // valeur attendue à ce jour (target * jours_écoulés / durée totale)
+  gap: number;         // current - day_target (> 0 = en avance, < 0 = en retard)
+};
+
 export type Objective = {
   id: string;
   type: ObjectiveType;
@@ -28,6 +36,7 @@ export type Objective = {
   projected_date: string | null; // date prévue d'atteinte au rythme actuel
   late: boolean; // au rythme actuel, la cible ne sera pas atteinte à temps
   points: { date: string; value: number }[]; // valeur cumulée après chaque séance (en % si plusieurs métriques)
+  day_targets: DayTarget[]; // cible linéaire du jour et écart (courbe cible, B27)
 };
 
 export type ObjectiveInput = {

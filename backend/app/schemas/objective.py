@@ -60,6 +60,15 @@ class MetricProgress(BaseModel):
     missing: float | None = None  # ce qu'il manque pour la cible (0 si atteinte) ; vide sans séance
 
 
+class DayTarget(BaseModel):
+    """Cible linéaire attendue à ce jour et écart avec la valeur réelle (courbe cible, B27)."""
+
+    name: str
+    unit: str
+    day_target: float    # valeur linéaire attendue à J (target * jours_écoulés / durée totale)
+    gap: float           # current_value - day_target  (> 0 = en avance, < 0 = en retard)
+
+
 class ProgressPoint(BaseModel):
     """Après une séance : valeur cumulée (une métrique) ou avancement en % (plusieurs), pour la courbe."""
 
@@ -95,3 +104,4 @@ class ObjectiveOut(BaseModel):
     late: bool = False  # au rythme actuel, la cible ne sera pas atteinte à temps (B28)
     points: list[ProgressPoint] = []
     sessions: list[SessionResult] = []  # en une fois : une entrée par séance de la période, pour le graphique
+    day_targets: list[DayTarget] = []  # cumulé : cible linéaire du jour et écart (B27, B28)

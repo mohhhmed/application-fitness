@@ -67,7 +67,12 @@ export function statusBadge(o: Objective): { label: string; tone: 'outline' | 'd
   if (o.status === 'atteint') return { label: 'Atteint', tone: 'lime' };
   if (o.status === 'echoue') return { label: 'Pas atteint', tone: 'dark' };
   if (o.status === 'abandonne') return { label: 'Abandonné', tone: 'outline' };
-  return o.late && o.sessions_count > 0 ? { label: 'En retard', tone: 'dark' } : { label: 'En cours', tone: 'outline' };
+  // En une fois, ou avant la première séance : pas d'avance ni de retard
+  if (o.type === 'une_fois' || o.sessions_count === 0) return { label: 'En cours', tone: 'outline' };
+
+  // Cumulé : En retard / En avance selon l'écart avec la cible du jour
+  const isLate = o.day_targets.length > 0 ? o.day_targets.some((t) => t.gap < 0) : o.late;
+  return isLate ? { label: 'En retard', tone: 'dark' } : { label: 'En avance', tone: 'lime' };
 }
 
 // En une fois : « Distance : meilleur 4 km, il manque 1 km »
