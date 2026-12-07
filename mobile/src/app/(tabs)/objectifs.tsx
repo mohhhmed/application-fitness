@@ -108,6 +108,7 @@ export default function ObjectivesScreen() {
 
 function hintOf(o: Objective) {
   if (o.status !== 'en_cours') return `terminé le ${shortDate(o.end_date)}`;
+  if (o.type === 'une_fois') return o.sessions_count ? 'meilleure séance de la période' : 'aucune séance pour l’instant';
   if (!o.projected_date) return 'aucune séance pour l’instant';
   return o.late ? `au rythme actuel : ${shortDate(o.projected_date)}` : `atteinte prévue le ${shortDate(o.projected_date)}`;
 }
