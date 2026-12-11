@@ -331,3 +331,12 @@ Les énoncés ci-dessous sont repris tels quels du document d'expression des bes
 
 - **Métrique personnalisée (B12, #32)** : une métrique créée par un utilisateur reste **privée** (visible par lui seul). Elle partage l'espace de noms du catalogue : un nom déjà pris, quelle que soit la casse, est refusé (409). Un partage avec le catalogue commun reste une question au PO, à trancher avant de le construire.
 - **Statistiques (B11, #38)** : `GET /stats/metric?activity_id=…&metric=…&start=…&end=…` (3 derniers mois par défaut) renvoie, pour une activité et une période : le total par jour (graphique), le nombre de séances, le total, la moyenne **par séance**, le record (la valeur la plus **basse** pour une allure, la plus haute sinon) et la régularité (semaines, du lundi au dimanche, avec au moins une séance, sur le nombre de semaines de la période). Seules les séances de l'utilisateur, de l'activité et de la période comptent (RG6). Calculé dans `services/stats.py` à partir d'une seule requête indexée.
+
+### Type d'objectif : cumulé ou en une fois
+
+- Un objectif a un `type` : **`cumule`** (par défaut, les objectifs existants le sont) ou **`une_fois`**. Cumulé : les séances de la période s'additionnent (100 km sur le mois). En une fois : toute la cible doit être faite dans une seule séance (100 m en 15 s).
+- Chaque cible a un `direction` : **`min`** (à atteindre ou dépasser : distance, charge, répétitions) ou **`max`** (à ne pas dépasser : durée, allure). Il ne compte que pour le type en une fois ; un cumul est toujours un minimum. Le nombre de séances ne peut pas être visé en une fois (422).
+- **En une fois, état** : atteint dès qu'**une** séance réussit **toutes** les cibles (RG7). Une séance sans la métrique ne réussit pas cette cible. Échoué à la date de fin sinon.
+- **En une fois, avancement** : la meilleure séance de la période, celle dont la moyenne des parts de cible atteintes est la plus haute (100 % si atteint). `progress_by_metric` donne, pour chaque cible, la valeur de cette séance, `reached` et `missing` (ce qu'il manque, 0 si réussie, vide sans séance).
+- `sessions` (en une fois) liste les séances de la période dans l'ordre des dates, avec la valeur et le succès de chaque cible : c'est ce qui dessine le graphe (une ligne de cible, une barre par séance).
+- Les métriques restent obligatoires dans les séances de la période (RG5). Pas de projection ni de retard en une fois.

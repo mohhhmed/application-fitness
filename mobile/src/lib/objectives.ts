@@ -67,12 +67,27 @@ export function statusBadge(o: Objective): { label: string; tone: 'outline' | 'd
   if (o.status === 'atteint') return { label: 'Atteint', tone: 'lime' };
   if (o.status === 'echoue') return { label: 'Pas atteint', tone: 'dark' };
   if (o.status === 'abandonne') return { label: 'Abandonné', tone: 'outline' };
-  return o.late && o.sessions_count > 0 ? { label: 'En retard', tone: 'dark' } : { label: 'En cours', tone: 'outline' };
+  // En une fois, ou avant la première séance : pas d'avance ni de retard
+  if (o.type === 'une_fois' || o.sessions_count === 0) return { label: 'En cours', tone: 'outline' };
+
+  // Cumulé : En retard / En avance selon l'écart avec la cible du jour
+  const isLate = o.day_targets.length > 0 ? o.day_targets.some((t) => t.gap < 0) : o.late;
+  return isLate ? { label: 'En retard', tone: 'dark' } : { label: 'En avance', tone: 'lime' };
 }
 
-// Avancement de chaque métrique : « 25 / 50 km · 25 / 50 kcal »
+// En une fois : « Distance : meilleur 4 km, il manque 1 km »
+const onceText = (m: Objective['progress_by_metric'][number], many: boolean) => {
+  const label = many ? `${m.name} : ` : '';
+  if (m.missing === null) return `${label}${m.direction === 'max' ? '≤' : '≥'} ${num(m.target_value)} ${m.unit}`;
+  if (m.reached) return `${label}${num(m.current_value)} ${m.unit}, cible réussie`;
+  return `${label}meilleur ${num(m.current_value)} ${m.unit}, il manque ${num(m.missing)} ${m.unit}`;
+};
+
+// Avancement de chaque métrique : « 25 / 50 km · 25 / 50 kcal » (en une fois : meilleure séance et ce qu'il manque)
 export const metricsText = (o: Objective) =>
-  o.progress_by_metric.map((m) => `${num(m.current_value)} / ${num(m.target_value)} ${m.unit}`).join(' · ');
+  o.type === 'une_fois'
+    ? o.progress_by_metric.map((m) => onceText(m, o.progress_by_metric.length > 1)).join(' · ')
+    : o.progress_by_metric.map((m) => `${num(m.current_value)} / ${num(m.target_value)} ${m.unit}`).join(' · ');
 
 // Avancement de la métrique principale : « 62 / 100 km »
 export function mainProgress(o: Objective) {

@@ -3,12 +3,13 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ProgressBar, StatusBadge } from '../../components/objectives/ObjectiveParts';
+import { OnceCharts } from '../../components/objectives/OnceChart';
 import { TrendChart } from '../../components/objectives/TrendChart';
 import { useAuth } from '../../lib/auth';
 import { daysBetween, longDate, mainProgress, num, periodText, todayISO } from '../../lib/objectives';
 import { getActivities } from '../../services/activities';
 import { ApiError } from '../../services/api';
-import { abandonObjective, getObjective, type Objective } from '../../services/objectives';
+import { abandonObjective, getObjective, type DayTarget, type Objective } from '../../services/objectives';
 import { Button, C, Header, Screen } from '../../ui';
 
 /** Détail d'un objectif : avancement, date prévue, marge ou retard, tendance (B22, B23, B27, B28). Maquette 3, écrans 3 et 4. */
@@ -18,6 +19,81 @@ export default function ObjectiveRoute() {
   if (loading) return <Screen><ActivityIndicator color={C.ink} style={{ marginTop: 40 }} /></Screen>;
   if (!user) return <Redirect href="/" />;
   return <ObjectiveScreen />;
+}
+
+/** Construit le message dynamique « À ce rythme » (B27/B28). */
+function buildRhythmeMessage(
+  o: Objective,
+  daysLeft: number,
+): { ahead: boolean; lines: string[] } | null {
+  if (o.status !== 'en_cours') return null;
+  const targets: DayTarget[] = o.day_targets ?? [];
+
+  // Avant la première séance : message neutre avec la cible hebdomadaire
+  if (o.sessions_count === 0) {
+    const totalDays = Math.max(daysBetween(o.start_date, o.end_date) + 1, 1);
+    const weekly = o.progress_by_metric
+      .map((m) => `${num((m.target_value / totalDays) * 7)} ${m.unit}`)
+      .join(' et ');
+    return {
+      ahead: true,
+      lines: [`Tenez un rythme d'environ ${weekly} par semaine pour atteindre votre objectif à temps d'ici le ${longDate(o.end_date)}.`],
+    };
+  }
+
+  if (targets.length === 0) return null;
+
+  const ahead = targets.every((t) => t.gap >= 0);
+  const lines: string[] = [];
+
+  // Écart par métrique
+  if (targets.length === 1) {
+    const t = targets[0];
+    const absGap = Math.abs(t.gap);
+    lines.push(
+      t.gap >= 0
+        ? `En avance de ${num(absGap)} ${t.unit} sur la cible du jour (${num(t.day_target)} ${t.unit}).`
+        : `En retard de ${num(absGap)} ${t.unit} sur la cible du jour (${num(t.day_target)} ${t.unit}).`,
+    );
+  } else {
+    targets.forEach((t) => {
+      const absGap = Math.abs(t.gap);
+      lines.push(
+        t.gap >= 0
+          ? `${t.name} : en avance de ${num(absGap)} ${t.unit} sur la cible du jour (${num(t.day_target)} ${t.unit})`
+          : `${t.name} : en retard de ${num(absGap)} ${t.unit} sur la cible du jour (${num(t.day_target)} ${t.unit})`,
+      );
+    });
+  }
+
+  // Date prévue d'atteinte
+  if (o.projected_date) {
+    const daysEarly = daysBetween(o.projected_date, o.end_date);
+    if (daysEarly > 0) {
+      lines.push(
+        `À ce rythme, vous atteindrez l'objectif le ${longDate(o.projected_date)}, soit ${daysEarly} jour${daysEarly > 1 ? 's' : ''} avant la fin.`,
+      );
+    } else if (daysEarly === 0) {
+      lines.push(`À ce rythme, vous atteindrez l'objectif le ${longDate(o.projected_date)}, pile à temps.`);
+    } else {
+      lines.push(`À ce rythme, vous n'atteindrez l'objectif que le ${longDate(o.projected_date)}.`);
+    }
+  } else if (!ahead) {
+    lines.push("Au rythme actuel, l'objectif ne sera pas atteint à temps.");
+  }
+
+  // Rythme à tenir si en retard
+  if (!ahead) {
+    const perWeek = o.progress_by_metric
+      .filter((m) => m.current_value < m.target_value)
+      .map((m) => `${num(((m.target_value - m.current_value) / Math.max(daysLeft, 1)) * 7)} ${m.unit}`)
+      .join(' et ');
+    if (perWeek) {
+      lines.push(`Il faut environ ${perWeek} par semaine d'ici le ${longDate(o.end_date)} pour finir à temps.`);
+    }
+  }
+
+  return { ahead, lines };
 }
 
 function ObjectiveScreen() {
@@ -66,14 +142,13 @@ function ObjectiveScreen() {
   const o = objective;
   const main = mainProgress(o);
   const running = o.status === 'en_cours';
-  const late = running && o.late && o.sessions_count > 0;
+  const once = o.type === 'une_fois';
   const gap = o.projected_date ? daysBetween(o.projected_date, o.end_date) : null;
-  // Ce qu'il faut faire chaque semaine pour finir à temps
   const daysLeft = Math.max(daysBetween(todayISO(), o.end_date) + 1, 1);
-  const perWeek = o.progress_by_metric
-    .filter((m) => m.current_value < m.target_value)
-    .map((m) => `${num(((m.target_value - m.current_value) / daysLeft) * 7)} ${m.unit}`)
-    .join(' et ');
+
+  // Avance ou retard : seulement pour un objectif cumulé, par rapport à la cible du jour
+  const rhythme = running && !once ? buildRhythmeMessage(o, daysLeft) : null;
+  const isLateOnTarget = !!rhythme && o.sessions_count > 0 && !rhythme.ahead;
 
   return (
     <Screen>
@@ -84,12 +159,24 @@ function ObjectiveScreen() {
           <Text style={styles.sub}>{[activity, periodText(o)].filter(Boolean).join(' · ')}</Text>
         </View>
 
-        {late && !!perWeek && (
-          <View style={styles.alert} accessibilityRole="alert">
-            <Text style={styles.alertTitle}>À ce rythme, l’objectif ne sera pas atteint à temps</Text>
-            <Text style={styles.alertText}>
-              Il faut environ {perWeek} par semaine d’ici le {longDate(o.end_date)}.
+        {rhythme && (
+          <View
+            style={[
+              styles.alert,
+              o.sessions_count === 0 ? styles.alertLate : rhythme.ahead ? styles.alertAhead : styles.alertLate,
+            ]}
+            accessibilityRole="alert"
+          >
+            <Text style={[styles.alertTitle, (o.sessions_count === 0 || !rhythme.ahead) && styles.alertTitleLate]}>
+              {o.sessions_count === 0
+                ? 'À ce rythme'
+                : rhythme.ahead
+                ? 'En avance sur la cible du jour'
+                : 'En retard sur la cible du jour'}
             </Text>
+            {rhythme.lines.map((line, i) => (
+              <Text key={i} style={styles.alertText}>{line}</Text>
+            ))}
           </View>
         )}
 
@@ -98,7 +185,25 @@ function ObjectiveScreen() {
             <Text style={styles.darkLabel}>AVANCEMENT</Text>
             <StatusBadge objective={o} onDark />
           </View>
-          {o.progress_by_metric.length > 1 ? (
+          {once ? (
+            <View style={styles.onceList}>
+              {o.progress_by_metric.map((m) => (
+                <View key={`${m.name}-${m.unit}`}>
+                  <Text style={styles.darkLabel2}>
+                    {m.name} · cible {m.direction === 'max' ? '≤' : '≥'} {num(m.target_value)} {m.unit}
+                  </Text>
+                  <Text style={styles.darkValue}>
+                    {m.missing === null ? 'Aucune séance' : `Meilleur ${num(m.current_value)} ${m.unit}`}
+                  </Text>
+                  {m.missing !== null && (
+                    <Text style={[styles.darkLabel2, m.reached && styles.lime]}>
+                      {m.reached ? 'Cible réussie' : `Il manque ${num(m.missing)} ${m.unit}`}
+                    </Text>
+                  )}
+                </View>
+              ))}
+            </View>
+          ) : o.progress_by_metric.length > 1 ? (
             <View>
               {o.progress_by_metric.map((m) => (
                 <Text key={`${m.name}-${m.unit}`} style={styles.darkValue}>
@@ -112,11 +217,15 @@ function ObjectiveScreen() {
             </Text>
           )}
           <ProgressBar value={o.progress} onDark />
-          {running ? (
+          {running && once ? (
+            <Text style={styles.darkLabel2}>
+              {o.metrics.length > 1 ? 'Toutes les cibles dans la même séance' : 'La meilleure séance de la période'}
+            </Text>
+          ) : running ? (
             <View style={styles.rowBetween}>
               <View>
                 <Text style={styles.darkLabel2}>Atteinte prévue</Text>
-                <Text style={[styles.darkValue, !late && styles.lime]}>
+                <Text style={[styles.darkValue, gap !== null && gap >= 0 && styles.lime]}>
                   {o.projected_date ? longDate(o.projected_date) : '—'}
                 </Text>
               </View>
@@ -130,6 +239,9 @@ function ObjectiveScreen() {
           )}
         </View>
 
+        {once ? (
+          <OnceCharts objective={o} />
+        ) : (
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardTitle}>Tendance</Text>
@@ -141,9 +253,10 @@ function ObjectiveScreen() {
             <TrendChart objective={o} />
           )}
         </View>
+        )}
         <Text style={styles.sub}>
           {o.sessions_count === 0
-            ? 'Aucune séance dans la période pour l’instant.'
+            ? "Aucune séance dans la période pour l'instant."
             : `Calculé sur ${o.sessions_count === 1 ? 'la séance' : `les ${o.sessions_count} séances`} de la période uniquement.`}
         </Text>
         {!!error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
@@ -151,14 +264,14 @@ function ObjectiveScreen() {
 
       {running && (
         <View style={styles.footer}>
-          {late && <Button label="Ajouter une séance" onPress={() => router.push({ pathname: '/new-session', params: { activity: o.activity_id } })} />}
+          {isLateOnTarget && <Button label="Ajouter une séance" onPress={() => router.push({ pathname: '/new-session', params: { activity: o.activity_id } })} />}
           <View style={styles.actions}>
             <View style={styles.flex}>
               <Button outline label="Modifier" onPress={() => router.push({ pathname: '/objectif/nouveau', params: { id: o.id } })} />
             </View>
             <Pressable style={styles.link} onPress={abandon} disabled={busy} accessibilityRole="button">
               {busy ? <ActivityIndicator color={C.ink} /> : (
-                <Text style={styles.linkTxt}>{confirming ? 'Confirmer l’abandon' : 'Abandonner'}</Text>
+                <Text style={styles.linkTxt}>{confirming ? "Confirmer l'abandon" : 'Abandonner'}</Text>
               )}
             </Pressable>
           </View>
@@ -175,10 +288,14 @@ const styles = StyleSheet.create({
   content: { padding: 24, gap: 16 },
   h1: { fontSize: 24, fontWeight: '800', color: C.ink },
   sub: { fontSize: 13, color: C.mute, marginTop: 2 },
-  alert: { borderLeftWidth: 3, borderLeftColor: C.ink, paddingLeft: 12, gap: 4 },
-  alertTitle: { fontSize: 14, fontWeight: '700', color: C.ink },
+  alert: { borderLeftWidth: 3, paddingLeft: 12, gap: 4 },
+  alertLate: { borderLeftColor: C.ink },
+  alertAhead: { borderLeftColor: '#5CB85C' },
+  alertTitle: { fontSize: 14, fontWeight: '700', color: '#5CB85C' },
+  alertTitleLate: { color: C.ink },
   alertText: { fontSize: 13, color: '#4A4D4A' },
   dark: { backgroundColor: C.ink, borderRadius: 22, padding: 18, gap: 12 },
+  onceList: { gap: 12 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   right: { alignItems: 'flex-end' },
   darkLabel: { fontSize: 11, letterSpacing: 1.2, fontWeight: '700', color: '#B9BCC0' },

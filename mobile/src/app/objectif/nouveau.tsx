@@ -12,13 +12,20 @@ import {
   getObjective,
   SESSIONS_UNIT,
   updateObjective,
+  type Direction,
   type ObjectiveMetric,
+  type ObjectiveType,
 } from '../../services/objectives';
 import { Button, C, Chip, Field, Header, Screen } from '../../ui';
 
-type Target = { name: string; unit: string };
-type Chosen = Target & { value: string };
+type Target = { name: string; unit: string; kind?: string };
+type Chosen = Target & { value: string; direction: Direction };
 const SESSIONS: Target = { name: 'Nombre de séances', unit: SESSIONS_UNIT };
+
+// Sens fixé par la métrique, sans choix à faire : une durée ou une allure se vise au plus, le reste au moins
+const directionOf = (t: Target): Direction => (t.kind === 'pace' || t.kind === 'duration' ? 'max' : 'min');
+// Cumulé : une allure ne s'additionne pas. En une fois : toute métrique, sauf le nombre de séances.
+const allowed = (t: Target, type: ObjectiveType) => (type === 'une_fois' ? t.unit !== SESSIONS_UNIT : t.kind !== 'pace');
 
 /** Nouvel objectif ou modification (route "/objectif/nouveau?id=..."). B17, B18, B19, RG3, RG4. Maquette 3, écran 2. */
 /** Attend la session restaurée avant d'appeler l'API (ouverture directe par un lien). */
@@ -32,7 +39,8 @@ export default function ObjectiveFormRoute() {
 function ObjectiveFormScreen() {
   const { id, activity: activityParam } = useLocalSearchParams<{ id?: string; activity?: string }>();
   const [activities, setActivities] = useState<SportActivity[] | null>(null);
-  const [targets, setTargets] = useState<Target[]>([SESSIONS]);
+  const [catalog, setCatalog] = useState<Target[]>([]);
+  const [type, setType] = useState<ObjectiveType>('cumule');
   const [activityId, setActivityId] = useState(activityParam ?? '');
   const [chosen, setChosen] = useState<Chosen[]>([]);
   const [start, setStart] = useState(isoToFr(todayISO()));
@@ -46,24 +54,30 @@ function ObjectiveFormScreen() {
     Promise.all([getActivities(), getMetrics(), id ? getObjective(id) : Promise.resolve(null)])
       .then(([acts, metrics, existing]) => {
         setActivities(acts);
-        // Une allure ne s'additionne pas : on propose les autres métriques et le nombre de séances
-        const list = [...metrics.filter((m) => m.kind !== 'pace').map((m) => ({ name: m.name, unit: m.unit })), SESSIONS];
-        setTargets(list);
+        const all = [...metrics.map((m) => ({ name: m.name, unit: m.unit, kind: m.kind })), SESSIONS];
+        setCatalog(all);
+        const list = all.filter((t) => allowed(t, 'cumule'));
         if (existing) {
           setActivityId(existing.activity_id);
-          setChosen(existing.metrics.map((m) => ({ name: m.name, unit: m.unit, value: String(m.target_value).replace('.', ',') })));
+          setType(existing.type);
+          setChosen(existing.metrics.map((m) => ({ name: m.name, unit: m.unit, value: String(m.target_value).replace('.', ','), direction: m.direction ?? 'min' })));
           setStart(isoToFr(existing.start_date));
           setEnd(isoToFr(existing.end_date));
         } else {
           const first = list.find((t) => t.name === 'Distance') ?? list[0] ?? SESSIONS;
-          setChosen([{ ...first, value: '' }]);
+          setChosen([{ ...first, value: '', direction: directionOf(first) }]);
           if (!activityParam && acts[0]) setActivityId(acts[0].id);
         }
       })
       .catch((e) => setLoadError(e instanceof Error ? e.message : 'Chargement impossible.'));
   }, [id, activityParam]);
 
-  const toNumber = (v: string) => Number(v.replace(',', '.'));
+  // « 5:30 » (allure) -> 5,5 ; sinon un nombre
+  const toNumber = (v: string) => {
+    const [m, s] = v.trim().replace(',', '.').split(':');
+    return s === undefined ? Number(m) : Number(m) + Number(s) / 60;
+  };
+  const targets = catalog.filter((t) => allowed(t, type));
   const same = (a: Target, b: Target) => a.name === b.name && a.unit === b.unit;
   const startISO = frToISO(start);
   const endISO = frToISO(end);
@@ -82,7 +96,20 @@ function ObjectiveFormScreen() {
 
   // Plusieurs métriques possibles : chacune compte pour une part égale de l'avancement
   const toggle = (t: Target) => {
-    setChosen((list) => (list.some((c) => same(c, t)) ? list.filter((c) => !same(c, t)) : [...list, { ...t, value: '' }]));
+    setChosen((list) =>
+      list.some((c) => same(c, t)) ? list.filter((c) => !same(c, t)) : [...list, { ...t, value: '', direction: directionOf(t) }],
+    );
+    setError('');
+  };
+  // Changer de type garde les métriques qui restent possibles
+  const chooseType = (next: ObjectiveType) => {
+    if (next === type) return;
+    setType(next);
+    setChosen((list) => {
+      const kept = list.filter((c) => allowed(c, next));
+      const first = catalog.find((t) => allowed(t, next));
+      return kept.length || !first ? kept : [{ ...first, value: '', direction: directionOf(first) }];
+    });
     setError('');
   };
   const setValueOf = (t: Target) => (v: string) => {
@@ -96,8 +123,13 @@ function ObjectiveFormScreen() {
     setSaving(true);
     setError('');
     setConflict('');
-    const metrics: ObjectiveMetric[] = chosen.map(({ name, unit, value }) => ({ name, unit, target_value: toNumber(value) }));
-    const body = { activity_id: activityId, start_date: startISO, end_date: endISO, metrics };
+    const metrics: ObjectiveMetric[] = chosen.map(({ name, unit, value, direction }) => ({
+      name,
+      unit,
+      target_value: toNumber(value),
+      direction: type === 'une_fois' ? direction : 'min',
+    }));
+    const body = { activity_id: activityId, type, start_date: startISO, end_date: endISO, metrics };
     try {
       const saved = id ? await updateObjective(id, body) : await createObjective(body);
       router.replace(`/objectif/${saved.id}`);
@@ -131,6 +163,17 @@ function ObjectiveFormScreen() {
               </View>
             )}
 
+            <Text style={styles.label}>Type d’objectif</Text>
+            <View style={styles.chips}>
+              <Chip label="Cumulé" on={type === 'cumule'} onPress={() => chooseType('cumule')} />
+              <Chip label="En une fois" on={type === 'une_fois'} onPress={() => chooseType('une_fois')} />
+            </View>
+            <Text style={styles.hint}>
+              {type === 'cumule'
+                ? 'Les séances de la période s’additionnent. Ex. 100 km sur le mois.'
+                : 'La cible doit être faite dans une seule séance. Ex. 100 m en 15 s.'}
+            </Text>
+
             <Text style={styles.label}>Métriques visées</Text>
             <View style={styles.chips}>
               {targets.map((t) => (
@@ -138,16 +181,21 @@ function ObjectiveFormScreen() {
                   onPress={() => toggle(t)} />
               ))}
             </View>
-            {chosen.length > 1 && (
+            {type === 'une_fois' && chosen.length > 1 && (
+              <Text style={styles.hint}>Toutes les cibles doivent être réussies dans la même séance.</Text>
+            )}
+            {type === 'cumule' && chosen.length > 1 && (
               <Text style={styles.hint}>
                 Chaque métrique compte pour {Math.round(100 / chosen.length)} % de l’avancement et devient obligatoire dans les séances de la période.
               </Text>
             )}
 
             {chosen.map((c) => (
-              <Field key={`${c.name}-${c.unit}`} label={chosen.length > 1 ? `Cible · ${c.name}` : 'Valeur cible'}
-                value={c.value} onChangeText={setValueOf(c)} keyboardType="decimal-pad" placeholder="ex. 100"
-                suffix={c.unit} maxLength={8} accessibilityLabel={`Valeur cible ${c.name}`} />
+              <View key={`${c.name}-${c.unit}`} style={styles.target}>
+                <Field label={chosen.length > 1 ? `Cible · ${c.name}` : 'Valeur cible'}
+                  value={c.value} onChangeText={setValueOf(c)} keyboardType="numbers-and-punctuation" placeholder="ex. 100"
+                  suffix={c.unit} maxLength={8} accessibilityLabel={`Valeur cible ${c.name}`} />
+              </View>
             ))}
 
             <View style={styles.row}>
@@ -187,6 +235,7 @@ const styles = StyleSheet.create({
   hint: { fontSize: 13, color: C.mute },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   row: { flexDirection: 'row', gap: 12 },
+  target: { gap: 8 },
   error: { color: '#C62828', fontSize: 13 },
   conflict: { borderLeftWidth: 3, borderLeftColor: C.ink, paddingLeft: 12, gap: 4 },
   conflictTitle: { fontSize: 14, fontWeight: '700', color: C.ink },

@@ -129,7 +129,7 @@ def test_editing_a_session_also_requires_the_objective_metrics(client: TestClien
 def test_active_objectives_route_feeds_the_banner(client: TestClient, course, october_objective) -> None:
     response = client.get("/objectives/active", params={"activity_id": str(course), "day": "2026-10-14"})
     assert [o["name"] for o in response.json()] == ["100 km en octobre"]
-    assert response.json()[0]["metrics"] == [{"name": "Distance", "target_value": 100, "unit": "km"}]
+    assert response.json()[0]["metrics"] == [{"name": "Distance", "target_value": 100, "unit": "km", "direction": "min"}]
 
     assert client.get("/objectives/active", params={"activity_id": str(course), "day": "2026-11-15"}).json() == []
 

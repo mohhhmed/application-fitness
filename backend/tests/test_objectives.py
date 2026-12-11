@@ -217,3 +217,24 @@ def test_abandoned_objective_is_past_and_frees_the_period(client: TestClient, me
     assert client.post("/exercise-logs", json={"date": "2026-03-05T08:00:00Z", "difficulty": 1,
                                                "activity_id": course, "metrics": []}).status_code == 201
     assert client.put(f"/objectives/{created['id']}", json=objective(course, "2026-05-01", "2026-05-31")).status_code == 409
+
+
+def test_reached_objective_frees_the_period(client: TestClient, me) -> None:  # RG4
+    course = catalogue(client, "Course à pied")
+    client.post("/objectives", json=objective(course, "2026-03-01", "2026-03-31", target=20))
+    assert client.post("/objectives", json=objective(course, "2026-03-10", "2026-04-10")).status_code == 409
+
+    log(client, course, "2026-03-05", 25)  # cible de 20 km atteinte
+    assert client.post("/objectives", json=objective(course, "2026-03-10", "2026-04-10")).status_code == 201
+
+
+def test_reached_once_objective_frees_the_period(client: TestClient, me) -> None:  # RG4
+    course = catalogue(client, "Course à pied")
+    body = objective(course, "2026-07-01", "2026-07-31", target=10)
+    body["type"] = "une_fois"
+    client.post("/objectives", json=body)
+    log(client, course, "2026-07-03", 6)
+    assert client.post("/objectives", json=objective(course, "2026-07-15", "2026-08-15")).status_code == 409
+
+    log(client, course, "2026-07-05", 12)  # 12 km en une séance
+    assert client.post("/objectives", json=objective(course, "2026-07-15", "2026-08-15")).status_code == 201
