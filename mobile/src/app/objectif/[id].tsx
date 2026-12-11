@@ -245,7 +245,7 @@ function ObjectiveScreen() {
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardTitle}>Tendance</Text>
-            {o.metrics.length > 1 ? <Text style={styles.sub}>% d'avancement</Text> : main && <Text style={styles.sub}>{main.unit} cumulés</Text>}
+            {o.metrics.length > 1 ? <Text style={styles.sub}>% d’avancement</Text> : main && <Text style={styles.sub}>{main.unit} cumulés</Text>}
           </View>
           {o.points.length === 0 ? (
             <Text style={styles.empty}>La courbe apparaîtra après votre première séance.</Text>

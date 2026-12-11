@@ -33,9 +33,13 @@ async def _activity(user_id: PydanticObjectId, activity_id: PydanticObjectId) ->
 
 async def _check_overlap(user_id: PydanticObjectId, data: ObjectiveIn, activity: SportActivity,
                          exclude_id: PydanticObjectId | None = None) -> None:
-    """RG4 : deux objectifs de la même activité ne peuvent pas avoir de périodes qui se chevauchent."""
-    conflict = await crud.overlapping(user_id, data.activity_id, data.start_date, data.end_date, exclude_id)
-    if conflict is not None:
+    """RG4 : deux objectifs de la même activité ne peuvent pas avoir de périodes qui se chevauchent.
+
+    Un objectif abandonné ou déjà atteint est terminé : il ne bloque plus la période.
+    """
+    for conflict in await crud.overlapping(user_id, data.activity_id, data.start_date, data.end_date, exclude_id):
+        if (await with_progress(conflict)).status == "atteint":
+            continue
         raise HTTPException(
             status_code=409,
             detail=f"Un objectif {activity.name} existe déjà du {_fr(conflict.start_date)} au "

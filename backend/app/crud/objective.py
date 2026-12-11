@@ -22,8 +22,8 @@ async def overlapping(
     start: date,
     end: date,
     exclude_id: PydanticObjectId | None = None,
-) -> Objective | None:
-    """Un objectif de la même activité dont la période chevauche [start, end] (RG4)."""
+) -> list[Objective]:
+    """Les objectifs non abandonnés de la même activité dont la période chevauche [start, end] (RG4)."""
     filters = [
         Objective.user_id == user_id,
         Objective.activity_id == activity_id,
@@ -33,7 +33,7 @@ async def overlapping(
     ]
     if exclude_id is not None:
         filters.append(Objective.id != exclude_id)
-    return await Objective.find_one(*filters)
+    return await Objective.find(*filters).to_list()
 
 
 async def list_for_user(user_id: PydanticObjectId) -> list[Objective]:

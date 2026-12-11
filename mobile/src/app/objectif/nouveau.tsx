@@ -22,7 +22,7 @@ type Target = { name: string; unit: string; kind?: string };
 type Chosen = Target & { value: string; direction: Direction };
 const SESSIONS: Target = { name: 'Nombre de séances', unit: SESSIONS_UNIT };
 
-// Une durée ou une allure se vise par un maximum, le reste par un minimum
+// Sens fixé par la métrique, sans choix à faire : une durée ou une allure se vise au plus, le reste au moins
 const directionOf = (t: Target): Direction => (t.kind === 'pace' || t.kind === 'duration' ? 'max' : 'min');
 // Cumulé : une allure ne s'additionne pas. En une fois : toute métrique, sauf le nombre de séances.
 const allowed = (t: Target, type: ObjectiveType) => (type === 'une_fois' ? t.unit !== SESSIONS_UNIT : t.kind !== 'pace');
@@ -112,8 +112,6 @@ function ObjectiveFormScreen() {
     });
     setError('');
   };
-  const setDirectionOf = (t: Target) => (direction: Direction) =>
-    setChosen((list) => list.map((c) => (same(c, t) ? { ...c, direction } : c)));
   const setValueOf = (t: Target) => (v: string) => {
     setChosen((list) => list.map((c) => (same(c, t) ? { ...c, value: v } : c)));
     setError('');
@@ -197,19 +195,8 @@ function ObjectiveFormScreen() {
                 <Field label={chosen.length > 1 ? `Cible · ${c.name}` : 'Valeur cible'}
                   value={c.value} onChangeText={setValueOf(c)} keyboardType="numbers-and-punctuation" placeholder="ex. 100"
                   suffix={c.unit} maxLength={8} accessibilityLabel={`Valeur cible ${c.name}`} />
-                {type === 'une_fois' && (
-                  <View style={styles.chips}>
-                    <Chip small label="Minimum" on={c.direction === 'min'} onPress={() => setDirectionOf(c)('min')} />
-                    <Chip small label="Maximum" on={c.direction === 'max'} onPress={() => setDirectionOf(c)('max')} />
-                  </View>
-                )}
               </View>
             ))}
-            {type === 'une_fois' && (
-              <Text style={styles.hint}>
-                Minimum : à atteindre ou dépasser (distance, charge). Maximum : à ne pas dépasser (durée, allure).
-              </Text>
-            )}
 
             <View style={styles.row}>
               <Field style={styles.flex} label="Début" value={start} onChangeText={change(setStart)}
