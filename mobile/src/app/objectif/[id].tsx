@@ -24,6 +24,16 @@ export default function ObjectiveRoute() {
 // Rythme hebdomadaire à tenir : un nombre de séances s'arrondit à la séance supérieure
 const perWeekText = (value: number, unit: string) => (unit === 'séances' ? String(Math.ceil(value - 1e-9)) : num(value));
 
+/** « Il reste 70 km en 21 jours, soit environ 3,3 km par jour. » Un nombre de séances se donne par semaine. */
+function remainingText(rest: number, unit: string, daysLeft: number) {
+  const days = Math.max(daysLeft, 1);
+  const period = `en ${days} jour${days > 1 ? 's' : ''}`;
+  if (unit === 'séances') {
+    return `Il reste ${amount(rest, unit)} ${unit} ${period}, soit environ ${perWeekText((rest / days) * 7, unit)} par semaine.`;
+  }
+  return `Il reste ${num(rest)} ${unit} à faire ${period}, soit environ ${num(rest / days)} ${unit} par jour.`;
+}
+
 /** Construit le message dynamique « À ce rythme » (B27/B28). */
 function buildRhythmeMessage(
   o: Objective,
@@ -86,16 +96,11 @@ function buildRhythmeMessage(
     lines.push("Au rythme actuel, l'objectif ne sera pas atteint à temps.");
   }
 
-  // Rythme à tenir si en retard
-  if (!ahead) {
-    const perWeek = o.progress_by_metric
-      .filter((m) => m.current_value < m.target_value)
-      .map((m) => `${perWeekText(((m.target_value - m.current_value) / Math.max(daysLeft, 1)) * 7, m.unit)} ${m.unit}`)
-      .join(' et ');
-    if (perWeek) {
-      lines.push(`Il faut environ ${perWeek} par semaine d'ici le ${longDate(o.end_date)} pour finir à temps.`);
-    }
-  }
+  // Rythme restant, en avance comme en retard : (cible - déjà fait) / jours restants, aujourd'hui compris
+  const many = o.progress_by_metric.length > 1;
+  o.progress_by_metric
+    .filter((m) => m.current_value < m.target_value)
+    .forEach((m) => lines.push(`${many ? `${m.name} : ` : ''}${remainingText(m.target_value - m.current_value, m.unit, daysLeft)}`));
 
   return { ahead, lines };
 }
