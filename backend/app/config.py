@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     mail_from: str = ""
 
+    # Développement : un nouveau compte sportif reçoit des données de démonstration (services/demo_data.py)
+    demo_data: bool = False
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [

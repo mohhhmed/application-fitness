@@ -13,7 +13,7 @@ import { colors, radius, spacing } from '../lib/theme';
 import { createActivity, getActivities, type SportActivity } from '../services/activities';
 
 const ICONS: [RegExp, string][] = [
-  [/course|run/i, 'run'], [/natation|nage|swim/i, 'swim'], [/musculation|gym/i, 'dumbbell'],
+  [/marche|walk/i, 'walk'], [/course|run/i, 'run'],[/natation|nage|swim/i, 'swim'], [/musculation|gym/i, 'dumbbell'],
   [/vélo|velo|cycle|bike/i, 'bike'], [/yoga|mobilit/i, 'yoga'], [/randonn|hike|trail/i, 'hiking'],
 ];
 const iconFor = (name: string): keyof typeof Icon.glyphMap =>

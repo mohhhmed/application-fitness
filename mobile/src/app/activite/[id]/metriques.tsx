@@ -1,15 +1,24 @@
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
+import { useAuth } from '../../../lib/auth';
 import { ApiError } from '../../../services/api';
 import { createMetric, getMetrics, getTrackedMetrics, setTrackedMetrics, type Metric } from '../../../services/metrics';
 import { Button, C, Field, Header, Screen } from '../../../ui';
 
 // Écran « métriques suivies » d'une activité (route "/activite/<id>/metriques"), pour l'utilisateur connecté.
 // Maquette : docs/maquettes/2-seances-activites.png, écran « Nouvelle activité » (MÉTRIQUES SUIVIES, NOUVELLE MÉTRIQUE).
-export default function ActivityMetricsScreen() {
+/** Attend la session restaurée avant d'appeler l'API (ouverture directe par un lien). */
+export default function ActivityMetricsRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <Screen><ActivityIndicator color={C.ink} style={{ marginTop: 40 }} /></Screen>;
+  if (!user) return <Redirect href="/" />;
+  return <ActivityMetricsScreen />;
+}
+
+function ActivityMetricsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [catalog, setCatalog] = useState<Metric[]>([]);

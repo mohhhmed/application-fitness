@@ -70,18 +70,18 @@ export function TrendChart({ objective: o }: { objective: Objective }) {
         <Text style={styles.hint}>{shortDate(projectedEnd)}</Text>
       </View>
       <View style={styles.legend}>
-        <Legend label="Réel" color={C.ink} />
-        <Legend label="Projection" color={C.mute} />
-        <Legend label="Cible" color={C.line} />
+        <Legend label="Réel cumulé" color={C.ink} />
+        {goal && <Legend label="Projection au rythme actuel" color={C.mute} />}
+        <Legend label="Cible" color={C.ink} faded />
       </View>
     </View>
   );
 }
 
-function Legend({ label, color }: { label: string; color: string }) {
+function Legend({ label, color, faded }: { label: string; color: string; faded?: boolean }) {
   return (
     <View style={styles.legendItem}>
-      <View style={[styles.legendMark, { backgroundColor: color }]} />
+      <View style={[styles.legendMark, { backgroundColor: color }, faded && { opacity: 0.35 }]} />
       <Text style={styles.hint}>{label}</Text>
     </View>
   );
@@ -98,7 +98,7 @@ const styles = StyleSheet.create({
   goal: { position: 'absolute', width: 12, height: 12, borderRadius: 6, borderWidth: 2, borderColor: C.ink, backgroundColor: '#FFF' },
   axis: { flexDirection: 'row', justifyContent: 'space-between' },
   hint: { fontSize: 11, color: C.mute },
-  legend: { flexDirection: 'row', gap: 16, marginTop: 8 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginTop: 8 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendMark: { width: 12, height: 2 },
 });

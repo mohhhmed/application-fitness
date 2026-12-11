@@ -29,6 +29,8 @@ from app.schemas.auth import (
     TokenPair,
 )
 from app.schemas.user import RegisterRequest, UserOut
+from app.config import settings
+from app.services.demo_data import fill_for_user
 from app.services.password_reset import build_app_link, send_reset_link
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -74,6 +76,8 @@ async def register(body: RegisterRequest) -> User:
         health_data_consent=body.health_data_consent,
     )
     await user.insert()
+    if settings.demo_data:
+        await fill_for_user(user)
     return user
 
 

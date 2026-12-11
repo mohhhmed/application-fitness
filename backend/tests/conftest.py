@@ -13,3 +13,4 @@ def fresh_mongo_client() -> None:
     reste lié à la première boucle qui l'utilise : en le partageant, le 2e test planterait.
     """
     database.client = AsyncMongoClient(settings.mongodb_uri, tz_aware=True)
+    settings.demo_data = False  # les tests partent de comptes vides

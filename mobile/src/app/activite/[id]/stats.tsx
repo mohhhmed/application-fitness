@@ -1,14 +1,15 @@
 import { MaterialCommunityIcons as Icon } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { history } from '../../../api';
+import { useAuth } from '../../../lib/auth';
 import { ApiError } from '../../../services/api';
 import { getMetrics, getTrackedMetrics } from '../../../services/metrics';
 import { getMetricStats, type MetricStats } from '../../../services/stats';
 import { C, Header, Screen } from '../../../ui';
-import { RESSENTI, dateText, show } from '../../../utils';
+import { RESSENTI, dateText, duration, show } from '../../../utils';
 
 // Période affichée : nombre de jours avant aujourd'hui
 const PERIODS = [
@@ -31,8 +32,11 @@ function format(value: number, unit: string) {
     const total = Math.round(value * 60);
     return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
   }
+  if (unit === 'min') return duration(value);
   return String(Math.round(value * 10) / 10).replace('.', ',');
 }
+// Une durée s'écrit déjà avec ses unités (« 1 h 05 min »)
+const unitText = (unit: string) => (unit === 'min' ? '' : unit);
 
 // Graphique en aire (sans bibliothèque) : colonnes néon jusqu'à la courbe, trait charbon, point sur la dernière valeur
 function Chart({ stats }: { stats: MetricStats }) {
@@ -104,7 +108,15 @@ function Chart({ stats }: { stats: MetricStats }) {
 // Statistiques d'une activité (route "/activite/<id>/stats?name=...") : métrique et période au choix,
 // graphique, total, moyenne, record, régularité et historique.
 // Maquette : docs/maquettes/2-seances-activites.png, écran « Course à pied ».
-export default function ActivityStatsScreen() {
+/** Attend la session restaurée avant d'appeler l'API (ouverture directe par un lien). */
+export default function ActivityStatsRoute() {
+  const { user, loading } = useAuth();
+  if (loading) return <Screen><ActivityIndicator color={C.ink} style={{ marginTop: 40 }} /></Screen>;
+  if (!user) return <Redirect href="/" />;
+  return <ActivityStatsScreen />;
+}
+
+function ActivityStatsScreen() {
   const { id, name: activityName } = useLocalSearchParams<{ id: string; name?: string }>();
   const router = useRouter();
   const [names, setNames] = useState<string[]>([]);
@@ -159,9 +171,13 @@ export default function ActivityStatsScreen() {
       { text: 'Annuler', style: 'cancel' },
     ]);
 
-  const first = stats?.points[0]?.value;
   const last = stats?.points[stats.points.length - 1]?.value;
-  const trend = first && last !== undefined && stats!.points.length > 1 ? Math.round(((last - first) / first) * 100) : null;
+  // Tendance : moyenne de la 2e moitié de la période comparée à celle de la 1re (deux séances seules ne disent rien)
+  const half = stats ? (new Date(stats.start).getTime() + new Date(stats.end).getTime()) / 2 : 0;
+  const mean = (list: { value: number }[]) => (list.length ? list.reduce((t, p) => t + p.value, 0) / list.length : 0);
+  const before = mean(stats?.points.filter((p) => new Date(p.date).getTime() < half) ?? []);
+  const after = mean(stats?.points.filter((p) => new Date(p.date).getTime() >= half) ?? []);
+  const trend = before > 0 && after > 0 ? Math.round(((after - before) / before) * 100) : null;
   const shown = all ? logs : logs.slice(0, SHOWN);
 
   return (
@@ -196,12 +212,12 @@ export default function ActivityStatsScreen() {
               <Text style={styles.caps}>{stats.metric.toUpperCase()} PAR SÉANCE</Text>
               <View style={styles.valueRow}>
                 <Text style={styles.big}>
-                  {last === undefined ? '–' : format(last, stats.unit)} <Text style={styles.unitSmall}>{stats.unit}</Text>
+                  {last === undefined ? '–' : format(last, stats.unit)} <Text style={styles.unitSmall}>{unitText(stats.unit)}</Text>
                 </Text>
                 {trend !== null && (
                   <Text style={styles.trend}>
                     {trend > 0 ? '+' : ''}
-                    {trend} % en {period.text}
+                    {trend} % de moyenne sur {period.text}
                   </Text>
                 )}
               </View>
@@ -227,9 +243,9 @@ export default function ActivityStatsScreen() {
         {stats && (
           <>
             <View style={styles.tiles}>
-              <Tile label="TOTAL" value={format(stats.total, stats.unit)} unit={stats.unit} />
-              <Tile label="MOYENNE" value={format(stats.average, stats.unit)} unit={stats.unit} />
-              <Tile label="RECORD" value={stats.record === null ? '–' : format(stats.record, stats.unit)} unit={stats.unit} />
+              <Tile label="TOTAL" value={format(stats.total, stats.unit)} unit={unitText(stats.unit)} />
+              <Tile label="MOYENNE" value={format(stats.average, stats.unit)} unit={unitText(stats.unit)} />
+              <Tile label="RECORD" value={stats.record === null ? '–' : format(stats.record, stats.unit)} unit={unitText(stats.unit)} />
             </View>
 
             <View style={styles.regularityHead}>
@@ -255,8 +271,8 @@ export default function ActivityStatsScreen() {
         </View>
         {shown.map((log) => {
           const parts = log.metrics.map((item: any) => show(item));
-          const title = log.metrics.slice(0, 2).map((item: any, i: number) => parts[i].join(' ').replace(' /km', '/km')).join(' · ');
-          const rest = log.metrics.slice(2).map((item: any, i: number) => parts[i + 2].join(' ').replace(' /km', '/km'));
+          const title = log.metrics.slice(0, 2).map((item: any, i: number) => parts[i].join(' ').trim().replace(' /km', '/km')).join(' · ');
+          const rest = log.metrics.slice(2).map((item: any, i: number) => parts[i + 2].join(' ').trim().replace(' /km', '/km'));
           return (
             <View key={log._id} style={styles.logCard}>
               <View style={styles.flex}>
@@ -277,8 +293,8 @@ function Tile({ label, value, unit }: { label: string; value: string; unit: stri
   return (
     <View style={styles.tile}>
       <Text style={styles.caps}>{label}</Text>
-      <Text style={styles.tileValue} numberOfLines={1} adjustsFontSizeToFit>
-        {value} {unit}
+      <Text style={styles.tileValue} numberOfLines={2}>
+        {value}{unit ? ` ${unit}` : ''}
       </Text>
     </View>
   );
@@ -318,7 +334,7 @@ const styles = StyleSheet.create({
   periodTextOn: { color: C.ink, fontWeight: '700' },
   tiles: { flexDirection: 'row', gap: 12 },
   tile: { flex: 1, borderRadius: 16, borderWidth: 1, borderColor: C.line, padding: 12, gap: 6 },
-  tileValue: { fontSize: 18, fontWeight: '800', color: C.ink },
+  tileValue: { fontSize: 16, fontWeight: '800', color: C.ink },
   regularityHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: -8 },
   count: { fontSize: 13, fontWeight: '600', color: C.ink },
   track: { flexDirection: 'row', height: 8, borderRadius: 4, backgroundColor: C.soft, overflow: 'hidden' },

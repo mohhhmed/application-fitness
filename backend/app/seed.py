@@ -25,6 +25,7 @@ from app.models import (
 
 CATALOG = [
     "Course à pied",
+    "Marche à pied",
     "Musculation",
     "Natation",
     "Vélo",

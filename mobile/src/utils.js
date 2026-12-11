@@ -29,7 +29,17 @@ export const toNum = (name, text) => {
   return parseFloat(v);
 };
 export const inputValue = (m) => (m.name === 'Allure' ? pace(m.value) : String(m.value).replace('.', ','));
-export const show = (m) => (m.name === 'Allure' ? [pace(m.value), '/km'] : [num(m.value), m.unit]);
+// Durée : stockée en minutes décimales, affichée « 47 min 47 s » ou « 1 h 05 min »
+export const duration = (minutes) => {
+  const total = Math.round(minutes * 60);
+  const h = Math.floor(total / 3600);
+  const min = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h) return `${h} h ${p(min)} min`;
+  return s ? `${min} min ${p(s)} s` : `${min} min`;
+};
+export const show = (m) =>
+  m.name === 'Allure' ? [pace(m.value), '/km'] : m.unit === 'min' ? [duration(m.value), ''] : [num(m.value), m.unit];
 export const summary = (log) =>
   log.metrics
     .map((m) => {
