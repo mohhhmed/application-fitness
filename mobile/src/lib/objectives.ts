@@ -62,11 +62,30 @@ export const addDays = (iso: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
+// Objectif en cours dont la période n'a pas encore commencé
+export const isUpcoming = (o: Pick<Objective, 'status' | 'start_date'>) => o.status === 'en_cours' && o.start_date > todayISO();
+
+// Phrase courte sous un objectif en cours : début à venir, meilleure séance (en une fois) ou rythme (cumulé)
+export function paceText(o: Objective) {
+  if (isUpcoming(o)) return `Commence le ${longDate(o.start_date)}`;
+  if (o.type === 'une_fois') {
+    const text = metricsText(o);
+    return o.sessions_count ? text.charAt(0).toUpperCase() + text.slice(1) : 'Aucune séance pour l’instant';
+  }
+  if (!o.projected_date) return o.sessions_count ? 'Pas encore de rythme mesurable' : 'Aucune séance pour l’instant';
+  return o.late ? `En retard : au rythme actuel, atteint le ${shortDate(o.projected_date)}` : `Atteinte prévue le ${shortDate(o.projected_date)}`;
+}
+
+// Un nombre de séances s'affiche entier (2,3 séances n'a pas de sens)
+export const amount = (value: number, unit: string) =>
+  unit === 'séances' ? String(Math.round(value)) : num(value);
+
 // Badge d'état : libellé et style (clair, sombre ou néon)
 export function statusBadge(o: Objective): { label: string; tone: 'outline' | 'dark' | 'lime' } {
   if (o.status === 'atteint') return { label: 'Atteint', tone: 'lime' };
   if (o.status === 'echoue') return { label: 'Pas atteint', tone: 'dark' };
   if (o.status === 'abandonne') return { label: 'Abandonné', tone: 'outline' };
+  if (isUpcoming(o)) return { label: 'À venir', tone: 'outline' };
   // En une fois, ou avant la première séance : pas d'avance ni de retard
   if (o.type === 'une_fois' || o.sessions_count === 0) return { label: 'En cours', tone: 'outline' };
 

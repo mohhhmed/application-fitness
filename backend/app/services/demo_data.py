@@ -21,6 +21,7 @@ MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "ao�
 # Métriques suivies par activité, dans l'ordre du formulaire de séance
 TRACKED = {
     "Course à pied": ["Distance", "Durée", "Allure", "FC moyenne", "Calories"],
+    "Marche à pied": ["Distance", "Durée", "Calories"],
     "Vélo": ["Distance", "Durée", "Dénivelé positif", "Calories"],
     "Natation": ["Distance natation", "Durée"],
     "Musculation": ["Charge", "Répétitions", "Séries", "Durée"],
@@ -34,6 +35,7 @@ OPTIONAL = {"FC moyenne", "Calories"}  # parfois non saisies, comme dans la vrai
 NOTES = {
     "Course à pied": ["Bonnes sensations", "Jambes lourdes au début", "Fractionné 6 x 400 m", "Sortie longue au bord du canal",
                       "Vent de face au retour", "Footing de récupération"],
+    "Marche à pied": ["Marche du midi", "Balade au parc", "Aller-retour au travail à pied"],
     "Vélo": ["Sortie en groupe", "Col du coin, belle montée", "Pluie sur la fin", "Sortie tranquille"],
     "Natation": ["Travail technique crawl", "Séries de 100 m", "Bassin bondé"],
     "Musculation": ["Haut du corps", "Bas du corps", "Développé couché, nouveau record", "Séance courte"],
@@ -149,6 +151,12 @@ def _sessions(b: _Builder) -> None:
                                          "Calories": round(km * 68)},
                   3 if km > 14 else b.rng.choice([1, 2, 2]), hour=time(7, 30) if long_run else time(17, 30))
 
+        # Marche à pied : le midi, mardi et vendredi
+        if wd in (1, 4):
+            km = b.vary(4.5, 1.2)
+            b.add("Marche à pied", day, {"Distance": km, "Durée": km * b.vary(12, 0.8), "Calories": round(km * 55)},
+                  1, hour=time(11, 45))
+
         # Vélo : le samedi, parfois aussi le mercredi soir en été
         if (wd == 5 and day not in hikes) or (wd == 2 and day < m2 and b.rng.random() < 0.5):
             km = min(b.vary(35 + 45 * p, 10), 85) if day < m2 else b.vary(40 + 30 * p, 12)
@@ -226,6 +234,14 @@ def _objectives(b: _Builder) -> list[Objective]:
     add("Course à pied", "Préparer un marathon", first + timedelta(days=5), e1,
         [{"name": "Distance", "target_value": 700, "unit": "km"}], abandoned=True,
         description="Abandonné après la pause de novembre")
+
+    # Marche à pied : octobre atteint, et un volume en cours sur deux mois
+    km = _nice(b.total("Marche à pied", "Distance", m2, e2) * 0.9, up=False)
+    add("Marche à pied", f"{km:g} km de marche en {month(m2)}", m2, e2,
+        [{"name": "Distance", "target_value": km, "unit": "km"}])
+    km = _nice(b.total("Marche à pied", "Distance", m1, t) / ((t - m1).days + 1) * ((e0 - m1).days + 1) * 1.1, up=True)
+    add("Marche à pied", f"{km:g} km de marche d'ici fin {month(m0)}", m1, e0,
+        [{"name": "Distance", "target_value": km, "unit": "km"}])
 
     # Vélo : une sortie de 100 km jamais réussie, et un gros volume sur 3 mois, en retard
     add("Vélo", "Une sortie de 100 km", first, e3, [{"name": "Distance", "target_value": 100, "unit": "km"}], "une_fois")

@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { history } from '../../api';
 import { ProgressBar } from '../../components/objectives/ObjectiveParts';
 import { useAuth } from '../../lib/auth';
-import { shortDate } from '../../lib/objectives';
+import { isUpcoming, paceText } from '../../lib/objectives';
 import { getActivities, getChosenActivityIds, type SportActivity } from '../../services/activities';
 import { getObjectives, type Objective } from '../../services/objectives';
 import { C, ICON, IconBox } from '../../ui';
@@ -44,7 +44,8 @@ export default function HomeScreen() {
   const monday = weekStart(now);
   const week = (data?.logs ?? []).filter((l) => new Date(l.date) >= monday);
   const doneDays = new Set(week.map((l) => (new Date(l.date).getDay() + 6) % 7));
-  const current = (data?.objectives ?? []).filter((o) => o.status === 'en_cours');
+  // Les objectifs qui n'ont pas encore commencé restent dans l'onglet Objectifs
+  const current = (data?.objectives ?? []).filter((o) => o.status === 'en_cours' && !isUpcoming(o));
   // « Mes activités » (personnelles et choisies dans le catalogue), plus celles pratiquées cette semaine
   const mine = (data?.activities ?? []).filter(
     (a) => a.user_id !== null || data?.chosen.includes(a.id) || week.some((l) => l.activity_id === a.id),
@@ -112,9 +113,7 @@ export default function HomeScreen() {
                       <Text style={styles.darkName}>{o.progress} %</Text>
                     </View>
                     <ProgressBar value={o.progress} onDark />
-                    <Text style={styles.darkHint}>
-                      {o.late || !o.projected_date ? 'En retard sur le rythme prévu' : `Atteinte prévue le ${shortDate(o.projected_date)}`}
-                    </Text>
+                    <Text style={styles.darkHint}>{paceText(o)}</Text>
                   </Pressable>
                 ))
               )}

@@ -12,7 +12,7 @@ export const C = {
   soft: '#EAEAE9',
   off: '#E6E7E5',
 };
-export const ICON = { 'Course à pied': 'run', Musculation: 'dumbbell', Natation: 'swim', Vélo: 'bike', Randonnée: 'hiking', Yoga: 'yoga' };
+export const ICON = { 'Course à pied': 'run', 'Marche à pied': 'walk', Musculation: 'dumbbell', Natation: 'swim', Vélo: 'bike', Randonnée: 'hiking', Yoga: 'yoga' };
 
 export const Screen = ({ children }) => (
   <SafeAreaView style={{ flex: 1, backgroundColor: C.bg, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 0 }}>
@@ -85,7 +85,8 @@ export const s = StyleSheet.create({
   label: { fontSize: 14, fontWeight: '600', color: C.ink, marginBottom: 8 },
   box: { height: 48, borderRadius: 16, borderWidth: 1, borderColor: C.line, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center' },
   boxOn: { borderWidth: 2, borderColor: C.ink, paddingHorizontal: 15 },
-  input: { flex: 1, fontSize: 16, color: C.ink, paddingVertical: 0 },
+  // minWidth 0 : le champ rétrécit dans une demi-colonne et laisse la place à son unité
+  input: { flex: 1, minWidth: 0, fontSize: 16, color: C.ink, paddingVertical: 0 },
   unit: { fontSize: 14, fontWeight: '600', color: C.mute, marginLeft: 8 },
   btn: { height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   btnOutline: { borderWidth: 1.5, borderColor: C.ink },

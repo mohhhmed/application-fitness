@@ -5,8 +5,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ProgressBar, StatusBadge } from '../../components/objectives/ObjectiveParts';
-import { metricsText, periodText, shortDate } from '../../lib/objectives';
-import { getActivities } from '../../services/activities';
+import { isUpcoming, longDate, metricsText, periodText, shortDate } from '../../lib/objectives';
+import { getActivities, getArchivedActivities } from '../../services/activities';
 import { getObjectives, type Objective } from '../../services/objectives';
 import { C, ICON, IconBox } from '../../ui';
 
@@ -20,14 +20,16 @@ export default function ObjectivesScreen() {
   const [tab, setTab] = useState<(typeof TABS)[number]>('En cours');
   const [objectives, setObjectives] = useState<Objective[] | null>(null);
   const [names, setNames] = useState<Record<string, string>>({});
+  const [archived, setArchived] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
 
   const load = useCallback(() => {
     setError('');
-    Promise.all([getObjectives(), getActivities()])
-      .then(([list, activities]) => {
+    Promise.all([getObjectives(), getActivities(), getArchivedActivities().catch(() => [])])
+      .then(([list, activities, archived]) => {
         setObjectives(list);
         setNames(Object.fromEntries(activities.map((a) => [a.id, a.name])));
+        setArchived(Object.fromEntries(archived.map((a) => [a.id, a.name])));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Chargement impossible.'));
   }, []);
@@ -81,7 +83,10 @@ export default function ObjectivesScreen() {
           </View>
         )}
 
-        {shown.map((o) => <ObjectiveCard key={o.id} objective={o} activity={names[o.activity_id]} />)}
+        {shown.map((o) => (
+          <ObjectiveCard key={o.id} objective={o} activity={names[o.activity_id] ?? archived[o.activity_id]}
+            archived={o.activity_id in archived} />
+        ))}
 
         {tab === 'En cours' && past.length > 0 && (
           <>
@@ -90,10 +95,12 @@ export default function ObjectivesScreen() {
               {past.slice(0, RECENT).map((o, i) => (
                 <Pressable key={o.id} style={[styles.pastRow, i > 0 && styles.sep]}
                   onPress={() => router.push(`/objectif/${o.id}`)} accessibilityRole="button">
-                  <IconBox name={iconOf(names[o.activity_id])} size={36} />
+                  <IconBox name={iconOf(names[o.activity_id] ?? archived[o.activity_id])} size={36} />
                   <View style={styles.flex}>
                     <Text style={styles.name}>{o.name}</Text>
-                    <Text style={styles.sub}>Terminé le {shortDate(o.end_date)}</Text>
+                    <Text style={styles.sub}>
+                      Terminé le {shortDate(o.end_date)}{o.activity_id in archived ? ' · activité archivée' : ''}
+                    </Text>
                   </View>
                   <StatusBadge objective={o} />
                 </Pressable>
@@ -108,12 +115,13 @@ export default function ObjectivesScreen() {
 
 function hintOf(o: Objective) {
   if (o.status !== 'en_cours') return `terminé le ${shortDate(o.end_date)}`;
+  if (isUpcoming(o)) return `commence le ${longDate(o.start_date)}`;
   if (o.type === 'une_fois') return o.sessions_count ? 'meilleure séance de la période' : 'aucune séance pour l’instant';
   if (!o.projected_date) return 'aucune séance pour l’instant';
   return o.late ? `au rythme actuel : ${shortDate(o.projected_date)}` : `atteinte prévue le ${shortDate(o.projected_date)}`;
 }
 
-function ObjectiveCard({ objective: o, activity }: { objective: Objective; activity?: string }) {
+function ObjectiveCard({ objective: o, activity, archived }: { objective: Objective; activity?: string; archived: boolean }) {
   return (
     <Pressable style={[styles.card, styles.cardPad]} onPress={() => router.push(`/objectif/${o.id}`)}
       accessibilityRole="button" accessibilityLabel={`${o.name}, ${o.progress} %`}>
@@ -121,7 +129,7 @@ function ObjectiveCard({ objective: o, activity }: { objective: Objective; activ
         <IconBox name={iconOf(activity)} size={40} />
         <View style={styles.flex}>
           <Text style={styles.name}>{o.name}</Text>
-          <Text style={styles.sub}>{periodText(o)}</Text>
+          <Text style={styles.sub}>{periodText(o)}{archived ? ' · activité archivée' : ''}</Text>
         </View>
         <StatusBadge objective={o} />
       </View>

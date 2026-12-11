@@ -6,8 +6,8 @@ import { ProgressBar, StatusBadge } from '../../components/objectives/ObjectiveP
 import { OnceCharts } from '../../components/objectives/OnceChart';
 import { TrendChart } from '../../components/objectives/TrendChart';
 import { useAuth } from '../../lib/auth';
-import { daysBetween, longDate, mainProgress, num, periodText, todayISO } from '../../lib/objectives';
-import { getActivities } from '../../services/activities';
+import { amount, daysBetween, isUpcoming, longDate, mainProgress, num, periodText, todayISO } from '../../lib/objectives';
+import { getActivities, getArchivedActivities } from '../../services/activities';
 import { ApiError } from '../../services/api';
 import { abandonObjective, getObjective, type DayTarget, type Objective } from '../../services/objectives';
 import { Button, C, Header, Screen } from '../../ui';
@@ -21,6 +21,9 @@ export default function ObjectiveRoute() {
   return <ObjectiveScreen />;
 }
 
+// Rythme hebdomadaire à tenir : un nombre de séances s'arrondit à la séance supérieure
+const perWeekText = (value: number, unit: string) => (unit === 'séances' ? String(Math.ceil(value - 1e-9)) : num(value));
+
 /** Construit le message dynamique « À ce rythme » (B27/B28). */
 function buildRhythmeMessage(
   o: Objective,
@@ -29,15 +32,16 @@ function buildRhythmeMessage(
   if (o.status !== 'en_cours') return null;
   const targets: DayTarget[] = o.day_targets ?? [];
 
-  // Avant la première séance : message neutre avec la cible hebdomadaire
+  // Avant la première séance (ou avant le début) : message neutre avec la cible hebdomadaire
   if (o.sessions_count === 0) {
     const totalDays = Math.max(daysBetween(o.start_date, o.end_date) + 1, 1);
     const weekly = o.progress_by_metric
-      .map((m) => `${num((m.target_value / totalDays) * 7)} ${m.unit}`)
+      .map((m) => `${perWeekText((m.target_value / totalDays) * 7, m.unit)} ${m.unit}`)
       .join(' et ');
+    const start = isUpcoming(o) ? `L'objectif commence le ${longDate(o.start_date)}. ` : '';
     return {
       ahead: true,
-      lines: [`Tenez un rythme d'environ ${weekly} par semaine pour atteindre votre objectif à temps d'ici le ${longDate(o.end_date)}.`],
+      lines: [`${start}Tenez un rythme d'environ ${weekly} par semaine pour l'atteindre à temps d'ici le ${longDate(o.end_date)}.`],
     };
   }
 
@@ -52,16 +56,16 @@ function buildRhythmeMessage(
     const absGap = Math.abs(t.gap);
     lines.push(
       t.gap >= 0
-        ? `En avance de ${num(absGap)} ${t.unit} sur la cible du jour (${num(t.day_target)} ${t.unit}).`
-        : `En retard de ${num(absGap)} ${t.unit} sur la cible du jour (${num(t.day_target)} ${t.unit}).`,
+        ? `En avance de ${amount(absGap, t.unit)} ${t.unit} sur la cible du jour (${amount(t.day_target, t.unit)} ${t.unit}).`
+        : `En retard de ${amount(absGap, t.unit)} ${t.unit} sur la cible du jour (${amount(t.day_target, t.unit)} ${t.unit}).`,
     );
   } else {
     targets.forEach((t) => {
       const absGap = Math.abs(t.gap);
       lines.push(
         t.gap >= 0
-          ? `${t.name} : en avance de ${num(absGap)} ${t.unit} sur la cible du jour (${num(t.day_target)} ${t.unit})`
-          : `${t.name} : en retard de ${num(absGap)} ${t.unit} sur la cible du jour (${num(t.day_target)} ${t.unit})`,
+          ? `${t.name} : en avance de ${amount(absGap, t.unit)} ${t.unit} sur la cible du jour (${amount(t.day_target, t.unit)} ${t.unit})`
+          : `${t.name} : en retard de ${amount(absGap, t.unit)} ${t.unit} sur la cible du jour (${amount(t.day_target, t.unit)} ${t.unit})`,
       );
     });
   }
@@ -86,7 +90,7 @@ function buildRhythmeMessage(
   if (!ahead) {
     const perWeek = o.progress_by_metric
       .filter((m) => m.current_value < m.target_value)
-      .map((m) => `${num(((m.target_value - m.current_value) / Math.max(daysLeft, 1)) * 7)} ${m.unit}`)
+      .map((m) => `${perWeekText(((m.target_value - m.current_value) / Math.max(daysLeft, 1)) * 7, m.unit)} ${m.unit}`)
       .join(' et ');
     if (perWeek) {
       lines.push(`Il faut environ ${perWeek} par semaine d'ici le ${longDate(o.end_date)} pour finir à temps.`);
@@ -106,10 +110,13 @@ function ObjectiveScreen() {
 
   const load = useCallback(() => {
     setError('');
-    Promise.all([getObjective(id), getActivities()])
-      .then(([o, acts]) => {
+    Promise.all([getObjective(id), getActivities(), getArchivedActivities().catch(() => [])])
+      .then(([o, acts, archived]) => {
         setObjective(o);
-        setActivity(acts.find((a) => a.id === o.activity_id)?.name ?? '');
+        const current = acts.find((a) => a.id === o.activity_id);
+        const old = archived.find((a) => a.id === o.activity_id);
+        // RG8 : une activité archivée garde ses objectifs, on le signale
+        setActivity(current?.name ?? (old ? `${old.name} (activité archivée)` : ''));
       })
       .catch((e) => setError(e instanceof Error ? e.message : 'Chargement impossible.'));
   }, [id]);
@@ -149,6 +156,7 @@ function ObjectiveScreen() {
   // Avance ou retard : seulement pour un objectif cumulé, par rapport à la cible du jour
   const rhythme = running && !once ? buildRhythmeMessage(o, daysLeft) : null;
   const isLateOnTarget = !!rhythme && o.sessions_count > 0 && !rhythme.ahead;
+  const upcoming = isUpcoming(o);
 
   return (
     <Screen>
@@ -168,7 +176,9 @@ function ObjectiveScreen() {
             accessibilityRole="alert"
           >
             <Text style={[styles.alertTitle, (o.sessions_count === 0 || !rhythme.ahead) && styles.alertTitleLate]}>
-              {o.sessions_count === 0
+              {upcoming
+                ? 'À venir'
+                : o.sessions_count === 0
                 ? 'À ce rythme'
                 : rhythme.ahead
                 ? 'En avance sur la cible du jour'
@@ -207,13 +217,13 @@ function ObjectiveScreen() {
             <View>
               {o.progress_by_metric.map((m) => (
                 <Text key={`${m.name}-${m.unit}`} style={styles.darkValue}>
-                  {m.name} : {num(m.current_value)} / {num(m.target_value)} {m.unit}
+                  {m.name} : {amount(m.current_value, m.unit)} / {amount(m.target_value, m.unit)} {m.unit}
                 </Text>
               ))}
             </View>
           ) : main && (
             <Text style={styles.big}>
-              {num(main.current)} <Text style={styles.bigUnit}>/ {num(main.target)} {main.unit}</Text>
+              {amount(main.current, main.unit)} <Text style={styles.bigUnit}>/ {amount(main.target, main.unit)} {main.unit}</Text>
             </Text>
           )}
           <ProgressBar value={o.progress} onDark />
@@ -221,6 +231,17 @@ function ObjectiveScreen() {
             <Text style={styles.darkLabel2}>
               {o.metrics.length > 1 ? 'Toutes les cibles dans la même séance' : 'La meilleure séance de la période'}
             </Text>
+          ) : upcoming ? (
+            <View style={styles.rowBetween}>
+              <View>
+                <Text style={styles.darkLabel2}>Début</Text>
+                <Text style={styles.darkValue}>{longDate(o.start_date)}</Text>
+              </View>
+              <View style={styles.right}>
+                <Text style={styles.darkLabel2}>Durée</Text>
+                <Text style={styles.darkValue}>{daysBetween(o.start_date, o.end_date) + 1} jours</Text>
+              </View>
+            </View>
           ) : running ? (
             <View style={styles.rowBetween}>
               <View>
@@ -245,7 +266,7 @@ function ObjectiveScreen() {
         <View style={styles.card}>
           <View style={styles.rowBetween}>
             <Text style={styles.cardTitle}>Tendance</Text>
-            {o.metrics.length > 1 ? <Text style={styles.sub}>% d’avancement</Text> : main && <Text style={styles.sub}>{main.unit} cumulés</Text>}
+            {o.metrics.length > 1 ? <Text style={styles.sub}>% d’avancement</Text> : main && <Text style={styles.sub}>Cumul en {main.unit}</Text>}
           </View>
           {o.points.length === 0 ? (
             <Text style={styles.empty}>La courbe apparaîtra après votre première séance.</Text>
